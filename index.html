@@ -1,13 +1,16 @@
-<meta charset="UTF-8">
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RoboArm 3D</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Fonts: Inter & JetBrains Mono -->
+    <!-- Google Fonts: Inter & JetBrains Mono -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Three.js (r128) & OrbitControls (with safe fallback if blocked/offline) -->
+    <!-- Three.js (r128) & OrbitControls (safely checked at runtime with 3D Canvas fallback) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js" crossorigin="anonymous"></script>
     <!-- MediaPipe Hands (safely checked at runtime) -->
@@ -15,8 +18,8 @@
     <style>
         body {
             font-family: 'Inter', sans-serif;
-            background-color: #060913;
-            color: #f8fafc;
+            background-color: #f4f1ea;
+            color: #1c1917;
             overflow: hidden;
             user-select: none;
             -webkit-user-select: none;
@@ -24,11 +27,12 @@
         .font-mono-tech {
             font-family: 'JetBrains Mono', monospace;
         }
-        .glass {
-            background: rgba(15, 23, 42, 0.74);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
-            border: 1px solid rgba(148, 163, 184, 0.18);
+        .draft-panel {
+            background: rgba(252, 250, 245, 0.92);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1.5px solid #1c1917;
+            box-shadow: 3px 3px 0px #1c1917;
         }
         .mirrored {
             transform: scaleX(-1);
@@ -36,9 +40,10 @@
         input[type="range"] {
             -webkit-appearance: none;
             appearance: none;
-            background: rgba(148, 163, 184, 0.25);
+            background: #d6d3cd;
             height: 6px;
-            border-radius: 9999px;
+            border-radius: 2px;
+            border: 1px solid #1c1917;
             outline: none;
         }
         input[type="range"]::-webkit-slider-thumb {
@@ -46,22 +51,14 @@
             appearance: none;
             width: 14px;
             height: 14px;
-            border-radius: 50%;
-            background: #22d3ee;
+            border-radius: 2px;
+            background: #1c1917;
+            border: 1px solid #fafaf9;
             cursor: pointer;
-            box-shadow: 0 0 10px rgba(34, 211, 238, 0.7);
-            transition: transform 0.12s ease;
+            transition: background-color 0.12s ease;
         }
         input[type="range"]::-webkit-slider-thumb:hover {
-            transform: scale(1.18);
-        }
-        @keyframes pulse-ring {
-            0% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.55); }
-            70% { box-shadow: 0 0 0 8px rgba(34, 211, 238, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0); }
-        }
-        .pulse-active {
-            animation: pulse-ring 1.6s infinite;
+            background: #b45309;
         }
         #threeStage canvas, #fallbackCanvas {
             display: block;
@@ -70,89 +67,138 @@
         }
     </style>
 </head>
-<body class="h-screen w-screen flex flex-col justify-between bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-[#070b14] to-black relative">
+<body class="h-screen w-screen flex flex-col justify-between bg-[#f4f1ea] text-stone-900 relative">
 
     <!-- Top-Left Toggleable Camera Preview Card (~240px wide, 4:3) -->
-    <div id="pipCard" class="fixed top-3 left-3 sm:top-4 sm:left-4 z-40 w-44 sm:w-60 aspect-[4/3] rounded-2xl overflow-hidden glass shadow-2xl shadow-black/75 border border-slate-700/70 transition-all duration-300">
-        <video id="webcamVideo" class="absolute inset-0 w-full h-full object-cover mirrored opacity-85" playsinline muted></video>
+    <div id="pipCard" class="fixed top-3 left-3 sm:top-4 sm:left-4 z-40 w-44 sm:w-60 aspect-[4/3] rounded-lg overflow-hidden draft-panel transition-all duration-200">
+        <video id="webcamVideo" class="absolute inset-0 w-full h-full object-cover mirrored opacity-90" playsinline muted></video>
         <canvas id="skeletonCanvas" class="absolute inset-0 w-full h-full pointer-events-none z-10"></canvas>
-        <div id="pipPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/90 text-center p-2 z-0">
-            <svg class="w-6 h-6 text-cyan-400/70 mb-1" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+        <div id="pipPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center bg-[#ebe6dc] text-center p-2 z-0">
+            <svg class="w-6 h-6 text-stone-700 mb-1" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
             </svg>
-            <span class="text-[10px] font-medium text-slate-300">2-Hand Skeleton Preview</span>
-            <span class="text-[9px] text-slate-500 mt-0.5">Click Start Camera or use sliders</span>
+            <span class="text-[10px] font-semibold text-stone-800">2-Hand Skeleton Preview</span>
+            <span class="text-[9px] text-stone-600 mt-0.5">Camera off • Sliders active</span>
         </div>
         <div class="absolute top-1.5 left-1.5 right-1.5 z-20 flex items-center justify-between">
-            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-950/80 text-[9px] font-mono-tech font-semibold text-slate-200 border border-slate-700/60">
-                <span id="pipDot" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#fcfaf5]/95 text-[9px] font-mono-tech font-bold text-stone-900 border border-stone-900">
+                <span id="pipDot" class="w-1.5 h-1.5 rounded-full bg-stone-500"></span>
                 CAM
             </span>
-            <button id="pipHideBtn" class="px-2 py-0.5 rounded-md bg-slate-950/80 hover:bg-slate-800 text-[9px] font-semibold text-slate-300 border border-slate-700/60 cursor-pointer" title="Hide Camera Preview">
-                Hide
+            <button id="pipHideBtn" class="px-2 py-0.5 rounded bg-[#fcfaf5]/95 hover:bg-stone-200 text-[9px] font-mono-tech font-bold text-stone-900 border border-stone-900 cursor-pointer" title="Hide Camera Preview">
+                HIDE
             </button>
         </div>
     </div>
 
     <!-- Top Header Bar -->
     <header class="w-full max-w-7xl mx-auto px-3 sm:px-6 pt-2.5 pb-1.5 flex items-center justify-between z-20">
-        <!-- Spacer on small screens so top-left PiP doesn't overlap -->
         <div class="w-44 sm:w-60 shrink-0"></div>
 
         <div class="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
             <div class="text-right">
                 <div class="flex items-center justify-end gap-2">
-                    <h1 class="text-sm sm:text-lg font-extrabold tracking-tight bg-gradient-to-r from-cyan-300 via-white to-amber-300 bg-clip-text text-transparent">
+                    <h1 class="text-sm sm:text-lg font-extrabold tracking-tight text-stone-900">
                         RoboArm 3D
                     </h1>
-                    <span id="engineBadge" class="hidden md:inline-block text-[10px] font-mono-tech uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-400/25 text-cyan-300">
-                        3D • 2 Joints + Pinch
+                    <span id="engineBadge" class="hidden md:inline-block text-[10px] font-mono-tech uppercase tracking-wider px-2 py-0.5 rounded bg-[#ebe6dc] border border-stone-900 text-stone-800">
+                        360° • 2 JOINTS + PINCH
                     </span>
                 </div>
-                <p class="text-[10px] sm:text-[11px] text-slate-400 hidden sm:block">Right X: Rotate • Left Y: Up/Down • Left Pinch/Open: Fwd/Back • Pinch: Grip</p>
+                <p class="text-[10px] sm:text-[11px] text-stone-600 hidden sm:block">Left X: Reach (1.5x) • Left Y: Height • Right Y: 360° Base • Right Pinch: Grip</p>
             </div>
 
-            <div class="glass px-3 py-1.5 rounded-full flex items-center gap-2 border border-slate-700/60">
-                <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 pulse-active transition-colors"></span>
-                <span id="statusText" class="text-xs font-medium text-slate-200">3D Ready</span>
+            <div class="draft-panel px-3 py-1.5 rounded-lg flex items-center gap-2">
+                <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-700 transition-colors"></span>
+                <span id="statusText" class="text-xs font-mono-tech font-semibold text-stone-900">READY</span>
             </div>
         </div>
     </header>
 
     <!-- Non-blocking Notice Banner -->
     <div id="noticeBanner" class="hidden w-full max-w-3xl mx-auto px-3 z-30 mb-1">
-        <div class="rounded-xl bg-amber-500/15 border border-amber-400/40 px-3.5 py-1.5 flex items-center justify-between gap-2 text-xs text-amber-200 shadow-lg">
+        <div class="rounded-lg bg-amber-100 border-[1.5px] border-stone-900 px-3.5 py-1.5 flex items-center justify-between gap-2 text-xs text-stone-900 shadow-[2px_2px_0px_#1c1917]">
             <span id="noticeText"></span>
-            <button id="dismissNoticeBtn" class="text-amber-300 hover:text-white font-bold px-1.5 cursor-pointer">&times;</button>
+            <button id="dismissNoticeBtn" class="text-stone-900 hover:text-amber-800 font-bold px-1.5 cursor-pointer">&times;</button>
         </div>
     </div>
 
     <!-- Main Center 3D Simulation Stage -->
     <main class="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-1 relative flex items-center justify-center min-h-0">
-        <div id="simContainer" class="relative w-full h-full rounded-3xl overflow-hidden glass border border-slate-800/80 shadow-2xl shadow-black/80">
+        <div id="simContainer" class="relative w-full h-full rounded-xl overflow-hidden draft-panel">
             <div id="threeStage" class="w-full h-full"></div>
             <canvas id="fallbackCanvas" class="hidden w-full h-full"></canvas>
 
-            <!-- Top-Right Payload Status Pill -->
-            <div class="absolute top-3 right-3 z-20 flex flex-col items-end gap-1.5 pointer-events-none">
-                <div id="payloadPill" class="glass px-3 py-1.5 rounded-xl border border-slate-700/70 flex items-center gap-2 text-xs font-mono-tech">
-                    <span id="payloadDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-                    <span id="payloadLabel" class="text-slate-200">CUBE: ON FLOOR</span>
+            <!-- Top-Right SVG Value Dials & Payload Status -->
+            <div class="absolute top-3 right-3 z-20 flex flex-col items-end gap-2 pointer-events-none">
+                <div class="draft-panel rounded-lg p-2.5 flex items-center gap-2.5">
+                    <!-- Dial 1: 360° Base Rotation -->
+                    <div class="flex flex-col items-center">
+                        <svg class="w-12 h-12" viewBox="0 0 48 48">
+                            <circle cx="24" cy="24" r="18" fill="none" stroke="#d6d3cd" stroke-width="4" />
+                            <circle id="dialBaseArc" cx="24" cy="24" r="18" fill="none" stroke="#1c1917" stroke-width="4" stroke-dasharray="113.1" stroke-dashoffset="56.55" transform="rotate(-90 24 24)" />
+                            <line id="dialBaseNeedle" x1="24" y1="24" x2="24" y2="9" stroke="#b45309" stroke-width="2" stroke-linecap="round" transform="rotate(0 24 24)" />
+                            <circle cx="24" cy="24" r="2.2" fill="#1c1917" />
+                        </svg>
+                        <span class="text-[9px] font-mono-tech font-bold text-stone-600 uppercase">360° Base</span>
+                        <span id="dialBaseVal" class="text-[11px] font-mono-tech font-bold text-stone-900">0°</span>
+                    </div>
+
+                    <!-- Dial 2: Height -->
+                    <div class="flex flex-col items-center">
+                        <svg class="w-12 h-12" viewBox="0 0 48 48">
+                            <circle cx="24" cy="24" r="18" fill="none" stroke="#d6d3cd" stroke-width="4" />
+                            <circle id="dialHeightArc" cx="24" cy="24" r="18" fill="none" stroke="#0f766e" stroke-width="4" stroke-dasharray="113.1" stroke-dashoffset="56.55" transform="rotate(-90 24 24)" />
+                            <line id="dialHeightNeedle" x1="24" y1="24" x2="24" y2="9" stroke="#1c1917" stroke-width="2" stroke-linecap="round" transform="rotate(0 24 24)" />
+                            <circle cx="24" cy="24" r="2.2" fill="#1c1917" />
+                        </svg>
+                        <span class="text-[9px] font-mono-tech font-bold text-stone-600 uppercase">Height</span>
+                        <span id="dialHeightVal" class="text-[11px] font-mono-tech font-bold text-stone-900">50%</span>
+                    </div>
+
+                    <!-- Dial 3: Reach -->
+                    <div class="flex flex-col items-center">
+                        <svg class="w-12 h-12" viewBox="0 0 48 48">
+                            <circle cx="24" cy="24" r="18" fill="none" stroke="#d6d3cd" stroke-width="4" />
+                            <circle id="dialReachArc" cx="24" cy="24" r="18" fill="none" stroke="#1d4ed8" stroke-width="4" stroke-dasharray="113.1" stroke-dashoffset="56.55" transform="rotate(-90 24 24)" />
+                            <line id="dialReachNeedle" x1="24" y1="24" x2="24" y2="9" stroke="#1c1917" stroke-width="2" stroke-linecap="round" transform="rotate(0 24 24)" />
+                            <circle cx="24" cy="24" r="2.2" fill="#1c1917" />
+                        </svg>
+                        <span class="text-[9px] font-mono-tech font-bold text-stone-600 uppercase">Reach</span>
+                        <span id="dialReachVal" class="text-[11px] font-mono-tech font-bold text-stone-900">50%</span>
+                    </div>
+
+                    <!-- Dial 4: Pincher Grip -->
+                    <div class="flex flex-col items-center">
+                        <svg class="w-12 h-12" viewBox="0 0 48 48">
+                            <circle cx="24" cy="24" r="18" fill="none" stroke="#d6d3cd" stroke-width="4" />
+                            <circle id="dialGripArc" cx="24" cy="24" r="18" fill="none" stroke="#b45309" stroke-width="4" stroke-dasharray="113.1" stroke-dashoffset="113.1" transform="rotate(-90 24 24)" />
+                            <line id="dialGripNeedle" x1="24" y1="24" x2="24" y2="9" stroke="#1c1917" stroke-width="2" stroke-linecap="round" transform="rotate(-180 24 24)" />
+                            <circle cx="24" cy="24" r="2.2" fill="#1c1917" />
+                        </svg>
+                        <span class="text-[9px] font-mono-tech font-bold text-stone-600 uppercase">Pincher</span>
+                        <span id="dialGripVal" class="text-[11px] font-mono-tech font-bold text-stone-900">OPEN</span>
+                    </div>
                 </div>
-                <span id="stageHintText" class="text-[10px] text-slate-400 bg-slate-950/65 px-2.5 py-0.5 rounded-full border border-slate-800/70">
+
+                <div id="payloadPill" class="draft-panel px-3 py-1 rounded-lg flex items-center gap-2 text-[11px] font-mono-tech font-bold">
+                    <span id="payloadDot" class="w-2 h-2 rounded-full bg-amber-700"></span>
+                    <span id="payloadLabel" class="text-stone-900">CUBE: ON FLOOR</span>
+                </div>
+                <span id="stageHintText" class="text-[10px] font-mono-tech text-stone-700 bg-[#fcfaf5]/90 px-2.5 py-0.5 rounded border border-stone-800">
                     Drag: Orbit 3D • Scroll: Zoom • Space: Pinch
                 </span>
             </div>
 
             <!-- Always-Accessible Manual Test Controls Panel -->
-            <div id="manualControlsPanel" class="absolute bottom-3 left-3 right-3 sm:left-auto sm:right-3 sm:bottom-3 z-20 sm:w-80 glass rounded-2xl p-3 border border-slate-700/70 shadow-2xl">
+            <div id="manualControlsPanel" class="absolute bottom-3 left-3 right-3 sm:left-auto sm:right-3 sm:bottom-3 z-20 sm:w-80 draft-panel rounded-xl p-3">
                 <div class="flex items-center justify-between mb-2">
-                    <span class="text-[10px] font-mono-tech uppercase tracking-wider text-cyan-300 font-semibold">Manual Test Controls</span>
+                    <span class="text-[10px] font-mono-tech uppercase tracking-wider text-stone-900 font-bold">Manual Controls (360°)</span>
                     <div class="flex items-center gap-1.5">
-                        <button id="resetCubeBtn" class="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-[10px] font-medium text-amber-200 cursor-pointer" title="Reset Cube Position">
+                        <button id="resetCubeBtn" class="px-2 py-0.5 rounded bg-[#ebe6dc] hover:bg-stone-300 border border-stone-900 text-[10px] font-mono-tech font-semibold text-stone-900 cursor-pointer" title="Reset Cube Position">
                             Reset Cube
                         </button>
-                        <button id="resetArmBtn" class="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-[10px] font-medium text-slate-200 cursor-pointer" title="Reset Arm & Camera">
+                        <button id="resetArmBtn" class="px-2 py-0.5 rounded bg-[#ebe6dc] hover:bg-stone-300 border border-stone-900 text-[10px] font-mono-tech font-semibold text-stone-900 cursor-pointer" title="Reset Arm & Camera">
                             Reset Arm
                         </button>
                     </div>
@@ -160,33 +206,33 @@
 
                 <div class="grid grid-cols-2 sm:grid-cols-1 gap-2 text-[11px]">
                     <div>
-                        <div class="flex justify-between text-slate-300 mb-0.5">
-                            <span>Base Rotation</span>
-                            <span id="sliderRotVal" class="font-mono-tech text-cyan-300">0°</span>
+                        <div class="flex justify-between text-stone-800 font-medium mb-0.5">
+                            <span>360° Base Rotation</span>
+                            <span id="sliderRotVal" class="font-mono-tech font-bold text-stone-900">0° (000°)</span>
                         </div>
-                        <input id="sliderRot" type="range" min="-85" max="85" value="0" class="w-full">
+                        <input id="sliderRot" type="range" min="-180" max="180" value="0" class="w-full">
                     </div>
 
                     <div>
-                        <div class="flex justify-between text-slate-300 mb-0.5">
-                            <span>Arm Height (Up/Down)</span>
-                            <span id="sliderHeightVal" class="font-mono-tech text-cyan-300">50%</span>
+                        <div class="flex justify-between text-stone-800 font-medium mb-0.5">
+                            <span>Arm Height (Left Y)</span>
+                            <span id="sliderHeightVal" class="font-mono-tech font-bold text-stone-900">50%</span>
                         </div>
                         <input id="sliderHeight" type="range" min="0" max="100" value="50" class="w-full">
                     </div>
 
                     <div>
-                        <div class="flex justify-between text-slate-300 mb-0.5">
-                            <span>Arm Reach (Left Open/Pinch)</span>
-                            <span id="sliderReachVal" class="font-mono-tech text-cyan-300">50%</span>
+                        <div class="flex justify-between text-stone-800 font-medium mb-0.5">
+                            <span>Arm Reach (Left X 1.5x)</span>
+                            <span id="sliderReachVal" class="font-mono-tech font-bold text-stone-900">50%</span>
                         </div>
                         <input id="sliderReach" type="range" min="0" max="100" value="50" class="w-full">
                     </div>
 
                     <div>
-                        <div class="flex justify-between items-center text-slate-300 mb-0.5">
-                            <span>Pincher Grip</span>
-                            <button id="togglePinchBtn" class="px-1.5 py-0.2 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-[10px] font-mono-tech text-amber-200 cursor-pointer">
+                        <div class="flex justify-between items-center text-stone-800 font-medium mb-0.5">
+                            <span>Pincher Grip (Right Pinch)</span>
+                            <button id="togglePinchBtn" class="px-1.5 py-0.5 rounded bg-amber-200 hover:bg-amber-300 border border-stone-900 text-[10px] font-mono-tech font-bold text-stone-900 cursor-pointer">
                                 Toggle Pinch
                             </button>
                         </div>
@@ -197,57 +243,57 @@
         </div>
     </main>
 
-    <!-- Bottom Telemetry & Camera Action Bar -->
+    <!-- Bottom Action & Readout Bar -->
     <footer class="w-full max-w-7xl mx-auto px-3 sm:px-6 pt-1 pb-2.5 z-30">
-        <div class="glass rounded-2xl p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2.5 shadow-xl">
+        <div class="draft-panel rounded-xl p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2.5">
             <div class="flex items-center gap-2">
-                <button id="toggleCameraBtn" class="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs sm:text-sm transition-all active:scale-95 cursor-pointer">
+                <button id="toggleCameraBtn" class="px-3.5 py-2 rounded-lg bg-stone-900 hover:bg-stone-800 text-[#fcfaf5] font-mono-tech font-bold text-xs sm:text-sm border border-stone-900 transition-colors cursor-pointer">
                     Start Camera
                 </button>
-                <button id="togglePreviewBtn" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-slate-200 font-medium text-xs sm:text-sm transition-all active:scale-95 cursor-pointer">
+                <button id="togglePreviewBtn" class="px-3 py-2 rounded-lg bg-[#ebe6dc] hover:bg-stone-300 border border-stone-900 text-stone-900 font-mono-tech font-semibold text-xs sm:text-sm transition-colors cursor-pointer">
                     Hide Preview
                 </button>
             </div>
 
             <!-- Live Readouts -->
             <div class="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-2 max-w-3xl">
-                <div class="bg-slate-900/75 border border-slate-800 rounded-xl px-2.5 py-1.5">
+                <div class="bg-[#ebe6dc] border border-stone-800 rounded-lg px-2.5 py-1.5">
                     <div class="flex justify-between items-baseline">
-                        <span class="text-[10px] text-slate-400 uppercase">Rotation</span>
-                        <span id="telemetryRot" class="text-xs font-mono-tech font-bold text-cyan-300">0°</span>
+                        <span class="text-[10px] font-mono-tech text-stone-600 uppercase">Base (360°)</span>
+                        <span id="telemetryRot" class="text-xs font-mono-tech font-bold text-stone-900">0° / 0°</span>
                     </div>
-                    <div class="w-full h-1 bg-slate-800 rounded-full mt-1 overflow-hidden">
-                        <div id="barRot" class="h-full bg-cyan-400 rounded-full transition-all duration-75" style="width: 50%;"></div>
+                    <div class="w-full h-1.5 bg-stone-300 rounded-sm mt-1 overflow-hidden">
+                        <div id="barRot" class="h-full bg-stone-900 transition-all duration-75" style="width: 50%;"></div>
                     </div>
                 </div>
 
-                <div class="bg-slate-900/75 border border-slate-800 rounded-xl px-2.5 py-1.5">
+                <div class="bg-[#ebe6dc] border border-stone-800 rounded-lg px-2.5 py-1.5">
                     <div class="flex justify-between items-baseline">
-                        <span class="text-[10px] text-slate-400 uppercase">Height</span>
-                        <span id="telemetryHeight" class="text-xs font-mono-tech font-bold text-sky-300">50%</span>
+                        <span class="text-[10px] font-mono-tech text-stone-600 uppercase">Height</span>
+                        <span id="telemetryHeight" class="text-xs font-mono-tech font-bold text-stone-900">50%</span>
                     </div>
-                    <div class="w-full h-1 bg-slate-800 rounded-full mt-1 overflow-hidden">
-                        <div id="barHeight" class="h-full bg-sky-400 rounded-full transition-all duration-75" style="width: 50%;"></div>
+                    <div class="w-full h-1.5 bg-stone-300 rounded-sm mt-1 overflow-hidden">
+                        <div id="barHeight" class="h-full bg-teal-700 transition-all duration-75" style="width: 50%;"></div>
                     </div>
                 </div>
 
-                <div class="bg-slate-900/75 border border-slate-800 rounded-xl px-2.5 py-1.5">
+                <div class="bg-[#ebe6dc] border border-stone-800 rounded-lg px-2.5 py-1.5">
                     <div class="flex justify-between items-baseline">
-                        <span class="text-[10px] text-slate-400 uppercase">Reach</span>
-                        <span id="telemetryReach" class="text-xs font-mono-tech font-bold text-indigo-300">50%</span>
+                        <span class="text-[10px] font-mono-tech text-stone-600 uppercase">Reach</span>
+                        <span id="telemetryReach" class="text-xs font-mono-tech font-bold text-stone-900">50%</span>
                     </div>
-                    <div class="w-full h-1 bg-slate-800 rounded-full mt-1 overflow-hidden">
-                        <div id="barReach" class="h-full bg-indigo-400 rounded-full transition-all duration-75" style="width: 50%;"></div>
+                    <div class="w-full h-1.5 bg-stone-300 rounded-sm mt-1 overflow-hidden">
+                        <div id="barReach" class="h-full bg-blue-800 transition-all duration-75" style="width: 50%;"></div>
                     </div>
                 </div>
 
-                <div class="bg-slate-900/75 border border-slate-800 rounded-xl px-2.5 py-1.5">
+                <div class="bg-[#ebe6dc] border border-stone-800 rounded-lg px-2.5 py-1.5">
                     <div class="flex justify-between items-baseline">
-                        <span class="text-[10px] text-slate-400 uppercase">Pincher</span>
-                        <span id="telemetryPinch" class="text-xs font-mono-tech font-bold text-amber-300">OPEN (0%)</span>
+                        <span class="text-[10px] font-mono-tech text-stone-600 uppercase">Pincher</span>
+                        <span id="telemetryPinch" class="text-xs font-mono-tech font-bold text-amber-800">OPEN (0%)</span>
                     </div>
-                    <div class="w-full h-1 bg-slate-800 rounded-full mt-1 overflow-hidden">
-                        <div id="barPinch" class="h-full bg-amber-400 rounded-full transition-all duration-75" style="width: 0%;"></div>
+                    <div class="w-full h-1.5 bg-stone-300 rounded-sm mt-1 overflow-hidden">
+                        <div id="barPinch" class="h-full bg-amber-700 transition-all duration-75" style="width: 0%;"></div>
                     </div>
                 </div>
             </div>
@@ -265,7 +311,6 @@
             const threeStage = document.getElementById('threeStage');
             const fallbackCanvas = document.getElementById('fallbackCanvas');
             const fallbackCtx = fallbackCanvas.getContext('2d');
-            const simContainer = document.getElementById('simContainer');
 
             const pipCard = document.getElementById('pipCard');
             const pipPlaceholder = document.getElementById('pipPlaceholder');
@@ -296,6 +341,22 @@
             const sliderHeightVal = document.getElementById('sliderHeightVal');
             const sliderReachVal = document.getElementById('sliderReachVal');
 
+            const dialBaseArc = document.getElementById('dialBaseArc');
+            const dialBaseNeedle = document.getElementById('dialBaseNeedle');
+            const dialBaseVal = document.getElementById('dialBaseVal');
+
+            const dialHeightArc = document.getElementById('dialHeightArc');
+            const dialHeightNeedle = document.getElementById('dialHeightNeedle');
+            const dialHeightVal = document.getElementById('dialHeightVal');
+
+            const dialReachArc = document.getElementById('dialReachArc');
+            const dialReachNeedle = document.getElementById('dialReachNeedle');
+            const dialReachVal = document.getElementById('dialReachVal');
+
+            const dialGripArc = document.getElementById('dialGripArc');
+            const dialGripNeedle = document.getElementById('dialGripNeedle');
+            const dialGripVal = document.getElementById('dialGripVal');
+
             const telemetryRot = document.getElementById('telemetryRot');
             const telemetryHeight = document.getElementById('telemetryHeight');
             const telemetryReach = document.getElementById('telemetryReach');
@@ -322,8 +383,10 @@
             const UPPER_ARM_LEN = 1.65;
             const FOREARM_LEN = 1.45;
             const CUBE_SIZE = 0.64;
+            const DIAL_CIRCUMFERENCE = 2 * Math.PI * 18; // ~113.097
 
             // --- Simulation State ---
+            // rotDeg is continuous in [-180, 180] for full 360-degree rotation
             const state = {
                 targetRotDeg: 0,
                 targetHeight: 0.5,
@@ -380,6 +443,24 @@
                 return a + (b - a) * t;
             }
 
+            // Wraps any angle in degrees into [-180, 180]
+            function wrapAngle180(deg) {
+                let a = ((deg + 180) % 360 + 360) % 360 - 180;
+                if (a === -180 && deg > 0) a = 180;
+                return a;
+            }
+
+            // Wraps any angle in degrees into [0, 360)
+            function wrapAngle360(deg) {
+                return ((deg % 360) + 360) % 360;
+            }
+
+            // Shortest-path angular interpolation in degrees
+            function lerpAngleShortest(currentDeg, targetDeg, t) {
+                const diff = wrapAngle180(targetDeg - currentDeg);
+                return wrapAngle180(currentDeg + diff * t);
+            }
+
             function showNotice(msg) {
                 noticeText.textContent = msg;
                 noticeBanner.classList.remove('hidden');
@@ -390,17 +471,17 @@
                 statusDot.className = 'w-2.5 h-2.5 rounded-full transition-colors ';
                 pipDot.className = 'w-1.5 h-1.5 rounded-full ';
                 if (tone === 'active') {
-                    statusDot.className += 'bg-cyan-400 pulse-active';
-                    pipDot.className += 'bg-emerald-400';
+                    statusDot.className += 'bg-amber-600';
+                    pipDot.className += 'bg-emerald-700';
                 } else if (tone === 'warn') {
-                    statusDot.className += 'bg-amber-400';
-                    pipDot.className += 'bg-amber-400';
+                    statusDot.className += 'bg-amber-500';
+                    pipDot.className += 'bg-amber-600';
                 } else if (tone === 'error') {
-                    statusDot.className += 'bg-rose-500';
-                    pipDot.className += 'bg-rose-500';
+                    statusDot.className += 'bg-red-700';
+                    pipDot.className += 'bg-red-700';
                 } else {
-                    statusDot.className += 'bg-emerald-400';
-                    pipDot.className += 'bg-slate-500';
+                    statusDot.className += 'bg-emerald-700';
+                    pipDot.className += 'bg-stone-500';
                 }
             }
 
@@ -455,8 +536,6 @@
 
                 const { shoulderPitch, elbowPitch } = solveTwoJointAngles(reachNorm, heightNorm);
 
-                // In Three.js local space of turretGroup: +Z is forward, +Y is up.
-                // Rotating around X by angle 'a' maps (0, 0, L) -> (0, -L*sin(a), L*cos(a)).
                 const upperEndLocal = {
                     x: 0,
                     y: shoulderLocal.y - UPPER_ARM_LEN * Math.sin(shoulderPitch),
@@ -472,7 +551,6 @@
                 };
                 const wristWorld = rotateYaw(forearmEndLocal.x, forearmEndLocal.y, forearmEndLocal.z);
 
-                // Pincher tip extends 0.62 units forward along forearm direction
                 const tipLocal = {
                     x: 0,
                     y: forearmEndLocal.y - 0.62 * Math.sin(totalPitch),
@@ -504,7 +582,7 @@
                 };
             }
 
-            // --- Primary Three.js Initialization ---
+            // --- Primary Three.js Initialization (Technical Drafting Palette, No Neon Glow) ---
             function initThreeScene() {
                 try {
                     if (typeof THREE === 'undefined') {
@@ -515,70 +593,68 @@
                     const h = Math.max(1, threeStage.clientHeight);
 
                     scene = new THREE.Scene();
-                    scene.background = new THREE.Color(0x060913);
-                    scene.fog = new THREE.FogExp2(0x060913, 0.04);
+                    scene.background = new THREE.Color(0xf4f1ea);
 
                     threeCamera = new THREE.PerspectiveCamera(45, w / h, 0.1, 100);
-                    threeCamera.position.set(4.6, 3.6, 5.2);
+                    threeCamera.position.set(4.8, 3.8, 5.4);
 
                     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
                     renderer.setSize(w, h);
                     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
                     renderer.shadowMap.enabled = true;
                     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-                    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-                    renderer.toneMappingExposure = 1.15;
 
                     threeStage.innerHTML = '';
                     threeStage.appendChild(renderer.domElement);
 
                     if (typeof THREE.OrbitControls === 'function') {
                         orbitControls = new THREE.OrbitControls(threeCamera, renderer.domElement);
-                        orbitControls.target.set(0, 1.35, 0.4);
+                        orbitControls.target.set(0, 1.35, 0.2);
                         orbitControls.enableDamping = true;
                         orbitControls.dampingFactor = 0.07;
                         orbitControls.minDistance = 2.5;
-                        orbitControls.maxDistance = 14;
+                        orbitControls.maxDistance = 15;
                         orbitControls.maxPolarAngle = Math.PI * 0.49;
                         orbitControls.update();
                     } else {
-                        threeCamera.lookAt(0, 1.35, 0.4);
+                        threeCamera.lookAt(0, 1.35, 0.2);
                         bindBasicCameraDrag(renderer.domElement);
                     }
 
-                    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.9);
+                    const hemiLight = new THREE.HemisphereLight(0xfffbeb, 0xd6d3cd, 0.95);
                     scene.add(hemiLight);
 
-                    const dirLight = new THREE.DirectionalLight(0xffffff, 1.35);
-                    dirLight.position.set(5, 8.5, 6);
+                    const dirLight = new THREE.DirectionalLight(0xffffff, 1.05);
+                    dirLight.position.set(5.5, 9, 6);
                     dirLight.castShadow = true;
                     dirLight.shadow.mapSize.width = 1024;
                     dirLight.shadow.mapSize.height = 1024;
                     scene.add(dirLight);
 
-                    const rimLight = new THREE.DirectionalLight(0x22d3ee, 0.7);
-                    rimLight.position.set(-6, 4, -5);
-                    scene.add(rimLight);
+                    const fillLight = new THREE.DirectionalLight(0xe7e5e4, 0.45);
+                    fillLight.position.set(-5, 4, -5);
+                    scene.add(fillLight);
 
                     const floorMesh = new THREE.Mesh(
                         new THREE.PlaneGeometry(24, 24),
-                        new THREE.MeshStandardMaterial({ color: 0x0b1120, roughness: 0.85, metalness: 0.1 })
+                        new THREE.MeshStandardMaterial({ color: 0xebe6dc, roughness: 0.92, metalness: 0.04 })
                     );
                     floorMesh.rotation.x = -Math.PI / 2;
                     floorMesh.receiveShadow = true;
                     scene.add(floorMesh);
 
-                    const grid = new THREE.GridHelper(16, 32, 0x22d3ee, 0x1e293b);
+                    // Technical ink drafting grid
+                    const grid = new THREE.GridHelper(16, 32, 0x1c1917, 0xc7c2b8);
                     grid.position.y = 0.005;
                     scene.add(grid);
 
-                    const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.75 });
-                    const armBodyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.55 });
-                    const accentCyanMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, roughness: 0.3, metalness: 0.6 });
-                    const jointCapMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.25, metalness: 0.8 });
-                    const jawMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x451a03, roughness: 0.3, metalness: 0.65 });
+                    const inkSteelMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.55, metalness: 0.45 });
+                    const draftPlateMat = new THREE.MeshStandardMaterial({ color: 0xfafaf9, roughness: 0.5, metalness: 0.2 });
+                    const brassAccentMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.42, metalness: 0.55 });
+                    const jointCapMat = new THREE.MeshStandardMaterial({ color: 0x44403c, roughness: 0.45, metalness: 0.5 });
+                    const jawMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.45, metalness: 0.4 });
 
-                    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.12, 0.32, 32), darkMetal);
+                    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.12, 0.32, 32), inkSteelMat);
                     pedestal.position.y = 0.16;
                     pedestal.castShadow = true;
                     pedestal.receiveShadow = true;
@@ -588,15 +664,20 @@
                     turretGroup.position.y = 0.32;
                     scene.add(turretGroup);
 
-                    const turretHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 0.55, 28), darkMetal);
+                    const turretHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 0.55, 28), inkSteelMat);
                     turretHousing.position.y = 0.275;
                     turretHousing.castShadow = true;
                     turretGroup.add(turretHousing);
 
-                    const turretRing = new THREE.Mesh(new THREE.TorusGeometry(0.73, 0.04, 12, 32), accentCyanMat);
+                    const turretRing = new THREE.Mesh(new THREE.TorusGeometry(0.73, 0.035, 12, 32), brassAccentMat);
                     turretRing.rotation.x = Math.PI / 2;
                     turretRing.position.y = 0.06;
                     turretGroup.add(turretRing);
+
+                    // Forward-facing pointer bar on turret to clearly show 360° orientation
+                    const directionPointer = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.55), brassAccentMat);
+                    directionPointer.position.set(0, 0.56, 0.52);
+                    turretGroup.add(directionPointer);
 
                     // Joint 1: Shoulder
                     shoulderJoint = new THREE.Group();
@@ -608,13 +689,13 @@
                     shoulderHousing.castShadow = true;
                     shoulderJoint.add(shoulderHousing);
 
-                    const upperArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, UPPER_ARM_LEN), armBodyMat);
+                    const upperArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, UPPER_ARM_LEN), draftPlateMat);
                     upperArmMesh.position.set(0, 0, UPPER_ARM_LEN * 0.5);
                     upperArmMesh.castShadow = true;
                     shoulderJoint.add(upperArmMesh);
 
-                    const upperStripe = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, UPPER_ARM_LEN * 0.7), accentCyanMat);
-                    upperStripe.position.set(0, 0.06, UPPER_ARM_LEN * 0.5);
+                    const upperStripe = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, UPPER_ARM_LEN * 0.65), brassAccentMat);
+                    upperStripe.position.set(0, 0.08, UPPER_ARM_LEN * 0.5);
                     shoulderJoint.add(upperStripe);
 
                     // Joint 2: Elbow
@@ -627,7 +708,7 @@
                     elbowHousing.castShadow = true;
                     elbowJoint.add(elbowHousing);
 
-                    const forearmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.22, FOREARM_LEN), armBodyMat);
+                    const forearmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.22, FOREARM_LEN), draftPlateMat);
                     forearmMesh.position.set(0, 0, FOREARM_LEN * 0.5);
                     forearmMesh.castShadow = true;
                     elbowJoint.add(forearmMesh);
@@ -637,12 +718,12 @@
                     wristMount.position.set(0, 0, FOREARM_LEN);
                     elbowJoint.add(wristMount);
 
-                    const wristCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.22, 20), darkMetal);
+                    const wristCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.22, 20), inkSteelMat);
                     wristCollar.rotation.x = Math.PI / 2;
                     wristCollar.position.z = 0.11;
                     wristMount.add(wristCollar);
 
-                    const jawYoke = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.12, 0.12), darkMetal);
+                    const jawYoke = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.12, 0.12), inkSteelMat);
                     jawYoke.position.z = 0.24;
                     wristMount.add(jawYoke);
 
@@ -667,7 +748,7 @@
                     // Grippable Cube
                     payloadMesh = new THREE.Mesh(
                         new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE),
-                        new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.25 })
+                        new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.55, metalness: 0.2 })
                     );
                     payloadMesh.position.set(state.cubeX, state.cubeY, state.cubeZ);
                     payloadMesh.castShadow = true;
@@ -677,7 +758,7 @@
                     state.useFallback2D = false;
                     threeStage.classList.remove('hidden');
                     fallbackCanvas.classList.add('hidden');
-                    engineBadge.textContent = 'Three.js • 2 Joints + Pinch';
+                    engineBadge.textContent = '360° • 2 JOINTS + PINCH';
                 } catch (err) {
                     console.warn('Three.js unavailable, using 3D-projected Canvas fallback:', err);
                     enableFallback2D();
@@ -712,7 +793,7 @@
                 state.useFallback2D = true;
                 threeStage.classList.add('hidden');
                 fallbackCanvas.classList.remove('hidden');
-                engineBadge.textContent = '3D Canvas • 2 Joints + Pinch';
+                engineBadge.textContent = '360° DRAFT • 2 JOINTS';
                 stageHintText.textContent = 'Drag: Orbit 3D • Scroll: Zoom • Space: Pinch';
                 bindBasicCameraDrag(fallbackCanvas);
                 resizeCanvases();
@@ -725,16 +806,13 @@
                 const cp = Math.cos(fbPitch);
                 const sp = Math.sin(fbPitch);
 
-                // Shift relative to look target (0, 1.25, 0.4)
                 const rx = pt.x;
                 const ry = pt.y - 1.25;
-                const rz = pt.z - 0.4;
+                const rz = pt.z - 0.2;
 
-                // Yaw around Y
                 const x1 = rx * cy - rz * sy;
                 const z1 = rx * sy + rz * cy;
 
-                // Pitch around X
                 const y2 = ry * cp - z1 * sp;
                 const z2 = ry * sp + z1 * cp + fbDist;
 
@@ -766,18 +844,15 @@
                 if (w === 0 || h === 0) return;
 
                 fallbackCtx.clearRect(0, 0, w, h);
-                const bgGrad = fallbackCtx.createRadialGradient(w * 0.5, h * 0.3, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
-                bgGrad.addColorStop(0, '#0f172a');
-                bgGrad.addColorStop(1, '#050811');
-                fallbackCtx.fillStyle = bgGrad;
+                fallbackCtx.fillStyle = '#f4f1ea';
                 fallbackCtx.fillRect(0, 0, w, h);
 
-                // Glowing 3D Floor Grid
+                // Technical drafting floor grid
                 fallbackCtx.save();
                 fallbackCtx.lineWidth = 1;
                 for (let i = -6; i <= 6; i++) {
                     const isAxis = i === 0;
-                    fallbackCtx.strokeStyle = isAxis ? 'rgba(34, 211, 238, 0.35)' : 'rgba(51, 65, 85, 0.45)';
+                    fallbackCtx.strokeStyle = isAxis ? '#1c1917' : '#d6d3cd';
                     const p1 = project3D({ x: i * 0.8, y: 0, z: -4.8 }, w, h);
                     const p2 = project3D({ x: i * 0.8, y: 0, z: 4.8 }, w, h);
                     fallbackCtx.beginPath();
@@ -795,27 +870,27 @@
                 fallbackCtx.restore();
 
                 // Pedestal & Turret Base
-                drawThickLine3D(fallbackCtx, { x: 0, y: 0, z: 0 }, { x: 0, y: 0.32, z: 0 }, w, h, '#334155', 28);
-                drawThickLine3D(fallbackCtx, { x: 0, y: 0.32, z: 0 }, kin.shoulderWorld, w, h, '#0ea5e9', 18);
+                drawThickLine3D(fallbackCtx, { x: 0, y: 0, z: 0 }, { x: 0, y: 0.32, z: 0 }, w, h, '#292524', 28);
+                drawThickLine3D(fallbackCtx, { x: 0, y: 0.32, z: 0 }, kin.shoulderWorld, w, h, '#44403c', 18);
 
                 // Joint 1 -> Upper Arm -> Joint 2 -> Forearm
-                drawThickLine3D(fallbackCtx, kin.shoulderWorld, kin.elbowWorld, w, h, '#e2e8f0', 13);
-                drawThickLine3D(fallbackCtx, kin.elbowWorld, kin.wristWorld, w, h, '#cbd5e1', 10);
+                drawThickLine3D(fallbackCtx, kin.shoulderWorld, kin.elbowWorld, w, h, '#1c1917', 13);
+                drawThickLine3D(fallbackCtx, kin.elbowWorld, kin.wristWorld, w, h, '#57534e', 10);
 
                 // 2-Jaw Pincher
-                drawThickLine3D(fallbackCtx, kin.wristWorld, kin.leftJawTipWorld, w, h, '#f59e0b', 6);
-                drawThickLine3D(fallbackCtx, kin.wristWorld, kin.rightJawTipWorld, w, h, '#f59e0b', 6);
+                drawThickLine3D(fallbackCtx, kin.wristWorld, kin.leftJawTipWorld, w, h, '#b45309', 6);
+                drawThickLine3D(fallbackCtx, kin.wristWorld, kin.rightJawTipWorld, w, h, '#b45309', 6);
 
                 // Joint Markers
                 [kin.shoulderWorld, kin.elbowWorld, kin.wristWorld].forEach(function (pt, idx) {
                     const proj = project3D(pt, w, h);
                     fallbackCtx.beginPath();
                     fallbackCtx.arc(proj.x, proj.y, idx === 2 ? 5 : 7, 0, Math.PI * 2);
-                    fallbackCtx.fillStyle = idx === 2 ? '#fbbf24' : '#22d3ee';
+                    fallbackCtx.fillStyle = idx === 2 ? '#b45309' : '#1c1917';
                     fallbackCtx.fill();
                 });
 
-                // 3D Cube wireframe/solid projection
+                // 3D Cube projection
                 const hs = CUBE_SIZE * 0.5;
                 const cx = state.cubeX;
                 const cy = state.cubeY;
@@ -837,7 +912,7 @@
                     [0, 4], [1, 5], [2, 6], [3, 7]
                 ];
                 fallbackCtx.save();
-                fallbackCtx.strokeStyle = state.cubeAttached ? '#34d399' : '#fbbf24';
+                fallbackCtx.strokeStyle = state.cubeAttached ? '#0f766e' : '#b45309';
                 fallbackCtx.lineWidth = 2.5;
                 edges.forEach(function (e) {
                     fallbackCtx.beginPath();
@@ -848,6 +923,7 @@
                 fallbackCtx.restore();
             }
 
+            // Strict y >= 0 floor clamping on all joints, jaw tips, and payload cube
             function updateArmAndPayload(dt) {
                 const kin = computeArmKinematics(state.rotDeg, state.height, state.reach, state.pinch);
 
@@ -867,13 +943,13 @@
                     state.cubeX = kin.tipWorld.x;
                     state.cubeY = Math.max(CUBE_SIZE * 0.5, kin.tipWorld.y);
                     state.cubeZ = kin.tipWorld.z;
-                    payloadDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                    payloadDot.className = 'w-2 h-2 rounded-full bg-teal-700';
                     payloadLabel.textContent = 'CUBE: GRIPPED';
                 } else {
                     if (state.cubeY > CUBE_SIZE * 0.5) {
                         state.cubeY = Math.max(CUBE_SIZE * 0.5, state.cubeY - 4.5 * dt);
                     }
-                    payloadDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                    payloadDot.className = 'w-2 h-2 rounded-full bg-amber-700';
                     payloadLabel.textContent = distToCube < 0.72 && state.pinch <= 0.65
                         ? 'CUBE: PINCH TO GRIP'
                         : 'CUBE: ON FLOOR';
@@ -889,8 +965,8 @@
                     rightJawPivot.rotation.y = jawAngle;
 
                     if (payloadMesh) {
-                        payloadMesh.position.set(state.cubeX, state.cubeY, state.cubeZ);
-                        payloadMesh.material.color.setHex(state.cubeAttached ? 0x34d399 : 0xf59e0b);
+                        payloadMesh.position.set(state.cubeX, Math.max(CUBE_SIZE * 0.5, state.cubeY), state.cubeZ);
+                        payloadMesh.material.color.setHex(state.cubeAttached ? 0x0f766e : 0xb45309);
                     }
                     if (orbitControls) {
                         orbitControls.update();
@@ -901,28 +977,19 @@
                 }
             }
 
-            // --- Two-Hand Gesture Mapping ---
+            // --- Two-Hand Gesture Mapping (1.5x Sensitivity) ---
             function computePinchStrength(landmarks) {
                 const thumb = landmarks[4];
                 const index = landmarks[8];
                 const dist = Math.hypot(thumb.x - index.x, thumb.y - index.y);
-                return clamp((0.095 - dist) / 0.055, 0, 1);
+                return clamp((0.105 - dist) / 0.055, 0, 1);
             }
 
-            // High-sensitivity reach from left-hand pinch/open (thumb 4 to index 8) + finger spread
-            // Mapped across a tight 0.025..0.135 range so small movements cover 0%..100% reach
-            function computeLeftHandReach(landmarks) {
-                const thumb = landmarks[4];
-                const index = landmarks[8];
-                const pinky = landmarks[20];
-                const pinchDist = Math.hypot(thumb.x - index.x, thumb.y - index.y);
-                const spreadDist = Math.hypot(index.x - pinky.x, index.y - pinky.y);
-
-                const pinchReach = clamp((pinchDist - 0.025) / 0.11, 0, 1);
-                const spreadReach = clamp((spreadDist - 0.055) / 0.14, 0, 1);
-                const combined = clamp(pinchReach * 0.78 + spreadReach * 0.22, 0, 1);
-                // Slight sensitivity curve near extremes for narrow camera FOVs
-                return clamp((combined - 0.5) * 1.25 + 0.5, 0, 1);
+            // Left hand right/left movement drives forward/backward reach with 1.5x sensitivity
+            function computeLeftHandHorizontalReach(landmarks) {
+                const mirroredX = 1 - landmarks[9].x;
+                const rawNorm = clamp((mirroredX - 0.15) / 0.7, 0, 1);
+                return clamp((rawNorm - 0.5) * 1.5 + 0.5, 0, 1);
             }
 
             function drawSkeleton(landmarks, color, pinchVal) {
@@ -948,7 +1015,7 @@
                     const isTip = (i === 4 || i === 8 || i === 12 || i === 16 || i === 20);
                     skeletonCtx.beginPath();
                     skeletonCtx.arc((1 - lm.x) * w, lm.y * h, isTip ? 3.2 : 1.8, 0, Math.PI * 2);
-                    skeletonCtx.fillStyle = isTip ? '#ffffff' : color;
+                    skeletonCtx.fillStyle = isTip ? '#1c1917' : color;
                     skeletonCtx.fill();
                 }
 
@@ -957,7 +1024,7 @@
                     const index = landmarks[8];
                     skeletonCtx.beginPath();
                     skeletonCtx.arc(((1 - (thumb.x + index.x) * 0.5)) * w, ((thumb.y + index.y) * 0.5) * h, 8, 0, Math.PI * 2);
-                    skeletonCtx.strokeStyle = '#fbbf24';
+                    skeletonCtx.strokeStyle = '#b45309';
                     skeletonCtx.lineWidth = 2;
                     skeletonCtx.stroke();
                 }
@@ -981,52 +1048,47 @@
                     else if (!rightHand) rightHand = lm;
                 }
 
-                let maxPinch = 0;
-
+                // Right hand: moving up/down rotates 360° base; pinching ONLY controls jaw grip
                 if (rightHand) {
                     const rPinch = computePinchStrength(rightHand);
-                    maxPinch = Math.max(maxPinch, rPinch);
-                    if (state.previewVisible) drawSkeleton(rightHand, '#f59e0b', rPinch);
-                    const mirroredX = 1 - rightHand[9].x;
-                    state.targetRotDeg = clamp(((mirroredX - 0.5) / 0.36) * 85, -85, 85);
+                    if (state.previewVisible) drawSkeleton(rightHand, '#b45309', rPinch);
+                    const vertNorm = clamp((0.82 - rightHand[9].y) / 0.62, 0, 1);
+                    const sensitiveVert = clamp((vertNorm - 0.5) * 1.5 + 0.5, 0, 1);
+                    state.targetRotDeg = wrapAngle180((sensitiveVert - 0.5) * 360);
+                    state.targetPinch = rPinch > 0.65 ? 1 : 0;
                 }
 
+                // Left hand: moving up/down controls height (1.5x); moving right/left controls reach (1.5x)
                 if (leftHand) {
-                    const lPinch = computePinchStrength(leftHand);
-                    if (lPinch > 0.65) {
-                        maxPinch = Math.max(maxPinch, lPinch);
-                    }
-                    if (state.previewVisible) drawSkeleton(leftHand, '#22d3ee', lPinch);
-                    // High-sensitivity vertical tracking for narrow FOVs
-                    state.targetHeight = clamp((0.78 - leftHand[9].y) / 0.52, 0, 1);
-                    // Left hand pinch/open controls forward/backward reach
-                    state.targetReach = computeLeftHandReach(leftHand);
+                    if (state.previewVisible) drawSkeleton(leftHand, '#0f766e', 0);
+                    const rawHeight = clamp((0.82 - leftHand[9].y) / 0.62, 0, 1);
+                    state.targetHeight = clamp((rawHeight - 0.5) * 1.5 + 0.5, 0, 1);
+                    state.targetReach = computeLeftHandHorizontalReach(leftHand);
                 }
 
                 if (leftHand || rightHand) {
-                    state.targetPinch = maxPinch > 0.65 ? 1 : 0;
                     syncSlidersFromTarget();
-                    if (leftHand && rightHand) setStatus('Dual Hands Tracking', 'active');
-                    else if (rightHand) setStatus('Right Hand Rotating', 'active');
-                    else setStatus('Left Hand Height & Reach', 'active');
+                    if (leftHand && rightHand) setStatus('DUAL HANDS TRACKING', 'active');
+                    else if (rightHand) setStatus('RIGHT HAND 360° & GRIP', 'active');
+                    else setStatus('LEFT HAND HEIGHT & REACH', 'active');
                 } else {
-                    setStatus('Camera Tracking (No Hands)', 'warn');
+                    setStatus('CAMERA (NO HANDS)', 'warn');
                 }
             }
 
             async function startCamera() {
                 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                    showNotice('Webcam is unavailable in this environment. Use the Manual Test Controls or keyboard (WASD / Q / E / Space) to move the 3D arm!');
-                    setStatus('3D Manual Mode', 'warn');
+                    showNotice('Webcam is unavailable in this environment. Use the Manual Controls or keyboard (WASD / Q / E / Space) to move the 3D arm.');
+                    setStatus('MANUAL MODE', 'warn');
                     return;
                 }
                 if (typeof window.Hands === 'undefined') {
-                    showNotice('MediaPipe Hands is blocked or offline. You can still control the 3D arm with the Manual Test Controls!');
-                    setStatus('3D Manual Mode', 'warn');
+                    showNotice('MediaPipe Hands is blocked or offline. You can still control the 3D arm with the Manual Controls.');
+                    setStatus('MANUAL MODE', 'warn');
                     return;
                 }
 
-                setStatus('Starting Camera...', 'warn');
+                setStatus('STARTING CAMERA...', 'warn');
                 try {
                     if (!handsInstance) {
                         handsInstance = new window.Hands({
@@ -1053,9 +1115,9 @@
                     pipPlaceholder.classList.add('hidden');
                     state.cameraActive = true;
                     toggleCameraBtn.textContent = 'Stop Camera';
-                    toggleCameraBtn.classList.remove('bg-cyan-500', 'hover:bg-cyan-400', 'text-slate-950');
-                    toggleCameraBtn.classList.add('bg-rose-500', 'hover:bg-rose-400', 'text-white');
-                    setStatus('Camera Tracking (No Hands)', 'warn');
+                    toggleCameraBtn.classList.remove('bg-stone-900', 'hover:bg-stone-800', 'text-[#fcfaf5]');
+                    toggleCameraBtn.classList.add('bg-red-800', 'hover:bg-red-700', 'text-white');
+                    setStatus('CAMERA (NO HANDS)', 'warn');
                     resizeCanvases();
 
                     const sendFrame = async function () {
@@ -1075,8 +1137,8 @@
                     requestAnimationFrame(sendFrame);
                 } catch (err) {
                     console.warn('Camera permission/init error:', err);
-                    showNotice('Camera access was blocked or not found. Use the Manual Test Controls on screen to move and pinch the 3D arm!');
-                    setStatus('3D Manual Mode', 'warn');
+                    showNotice('Camera access was blocked or not found. Use the Manual Controls on screen to move and pinch the 3D arm.');
+                    setStatus('MANUAL MODE', 'warn');
                 }
             }
 
@@ -1091,12 +1153,31 @@
                 pipPlaceholder.classList.remove('hidden');
 
                 toggleCameraBtn.textContent = 'Start Camera';
-                toggleCameraBtn.classList.remove('bg-rose-500', 'hover:bg-rose-400', 'text-white');
-                toggleCameraBtn.classList.add('bg-cyan-500', 'hover:bg-cyan-400', 'text-slate-950');
-                setStatus('3D Ready', 'idle');
+                toggleCameraBtn.classList.remove('bg-red-800', 'hover:bg-red-700', 'text-white');
+                toggleCameraBtn.classList.add('bg-stone-900', 'hover:bg-stone-800', 'text-[#fcfaf5]');
+                setStatus('READY', 'idle');
             }
 
-            // --- UI & Controls ---
+            // --- UI, Top-Right Dials & Controls ---
+            function updateTopRightDials(degSigned, deg360, hNorm, rNorm, pNorm) {
+                const baseFrac = deg360 / 360;
+                dialBaseArc.setAttribute('stroke-dashoffset', String(DIAL_CIRCUMFERENCE * (1 - baseFrac)));
+                dialBaseNeedle.setAttribute('transform', 'rotate(' + deg360 + ' 24 24)');
+                dialBaseVal.textContent = Math.round(deg360) + '°';
+
+                dialHeightArc.setAttribute('stroke-dashoffset', String(DIAL_CIRCUMFERENCE * (1 - hNorm)));
+                dialHeightNeedle.setAttribute('transform', 'rotate(' + (hNorm * 360 - 180) + ' 24 24)');
+                dialHeightVal.textContent = Math.round(hNorm * 100) + '%';
+
+                dialReachArc.setAttribute('stroke-dashoffset', String(DIAL_CIRCUMFERENCE * (1 - rNorm)));
+                dialReachNeedle.setAttribute('transform', 'rotate(' + (rNorm * 360 - 180) + ' 24 24)');
+                dialReachVal.textContent = Math.round(rNorm * 100) + '%';
+
+                dialGripArc.setAttribute('stroke-dashoffset', String(DIAL_CIRCUMFERENCE * (1 - pNorm)));
+                dialGripNeedle.setAttribute('transform', 'rotate(' + (pNorm * 360 - 180) + ' 24 24)');
+                dialGripVal.textContent = pNorm > 0.55 ? 'CLOSED' : 'OPEN';
+            }
+
             function setPreviewVisible(visible) {
                 state.previewVisible = visible;
                 if (visible) {
@@ -1110,7 +1191,8 @@
             }
 
             function syncSlidersFromTarget() {
-                const r = Math.round(state.targetRotDeg);
+                const r = Math.round(wrapAngle180(state.targetRotDeg));
+                const r360 = Math.round(wrapAngle360(r));
                 const h = Math.round(state.targetHeight * 100);
                 const reach = Math.round(state.targetReach * 100);
                 const p = Math.round(state.targetPinch * 100);
@@ -1120,7 +1202,7 @@
                 sliderReach.value = String(reach);
                 sliderPinch.value = String(p);
 
-                sliderRotVal.textContent = (r > 0 ? '+' : '') + r + '°';
+                sliderRotVal.textContent = (r > 0 ? '+' : '') + r + '° (' + String(r360).padStart(3, '0') + '°)';
                 sliderHeightVal.textContent = h + '%';
                 sliderReachVal.textContent = reach + '%';
             }
@@ -1139,8 +1221,8 @@
                 state.targetPinch = 0;
                 resetCube();
                 if (orbitControls) {
-                    threeCamera.position.set(4.6, 3.6, 5.2);
-                    orbitControls.target.set(0, 1.35, 0.4);
+                    threeCamera.position.set(4.8, 3.8, 5.4);
+                    orbitControls.target.set(0, 1.35, 0.2);
                     orbitControls.update();
                 } else {
                     fbYaw = 0.72;
@@ -1151,16 +1233,16 @@
             }
 
             function applyKeyboardInputs(dt) {
-                const rotSpeed = 95 * dt;
-                const moveSpeed = 0.85 * dt;
+                const rotSpeed = 140 * dt;
+                const moveSpeed = 1.1 * dt;
                 let changed = false;
 
                 if (heldKeys.has('ArrowLeft') || heldKeys.has('KeyA')) {
-                    state.targetRotDeg = clamp(state.targetRotDeg - rotSpeed, -85, 85);
+                    state.targetRotDeg = wrapAngle180(state.targetRotDeg - rotSpeed);
                     changed = true;
                 }
                 if (heldKeys.has('ArrowRight') || heldKeys.has('KeyD')) {
-                    state.targetRotDeg = clamp(state.targetRotDeg + rotSpeed, -85, 85);
+                    state.targetRotDeg = wrapAngle180(state.targetRotDeg + rotSpeed);
                     changed = true;
                 }
                 if (heldKeys.has('ArrowUp') || heldKeys.has('KeyW')) {
@@ -1188,7 +1270,7 @@
                 applyKeyboardInputs(dt);
 
                 const smooth = 1 - Math.exp(-12 * dt);
-                state.rotDeg = lerp(state.rotDeg, state.targetRotDeg, smooth);
+                state.rotDeg = lerpAngleShortest(state.rotDeg, state.targetRotDeg, smooth);
                 state.height = lerp(state.height, state.targetHeight, smooth);
                 state.reach = lerp(state.reach, state.targetReach, smooth);
                 state.pinch = lerp(state.pinch, state.targetPinch, 1 - Math.exp(-16 * dt));
@@ -1196,12 +1278,15 @@
                 updateArmAndPayload(dt);
 
                 const degRounded = Math.round(state.rotDeg);
+                const deg360 = Math.round(wrapAngle360(state.rotDeg));
                 const hPct = Math.round(state.height * 100);
                 const rPct = Math.round(state.reach * 100);
                 const pPct = Math.round(state.pinch * 100);
 
-                telemetryRot.textContent = (degRounded > 0 ? '+' : '') + degRounded + '°';
-                barRot.style.width = clamp(((state.rotDeg + 85) / 170) * 100, 0, 100) + '%';
+                updateTopRightDials(degRounded, deg360, state.height, state.reach, state.pinch);
+
+                telemetryRot.textContent = (degRounded > 0 ? '+' : '') + degRounded + '° / ' + deg360 + '°';
+                barRot.style.width = ((deg360 / 360) * 100) + '%';
 
                 telemetryHeight.textContent = hPct + '%';
                 barHeight.style.width = hPct + '%';
@@ -1271,7 +1356,7 @@
             });
 
             sliderRot.addEventListener('input', function (e) {
-                state.targetRotDeg = parseFloat(e.target.value);
+                state.targetRotDeg = wrapAngle180(parseFloat(e.target.value));
                 syncSlidersFromTarget();
             });
             sliderHeight.addEventListener('input', function (e) {
@@ -1305,7 +1390,7 @@
             });
             window.addEventListener('resize', resizeCanvases);
 
-            // Boot immediately so the 3D arm, floor grid, and cube are visible right away
+            // Boot immediately so the 3D arm, drafting grid, and cube are visible right away
             initThreeScene();
             resizeCanvases();
             syncSlidersFromTarget();
