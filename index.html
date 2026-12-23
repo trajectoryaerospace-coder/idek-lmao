@@ -1,42 +1,42 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
+<meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AirDraw Hand Tracking Demo</title>
+    <title>RoboArm 3D</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: Inter -->
+    <!-- Fonts: Inter & JetBrains Mono -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <!-- MediaPipe Hands & Camera Utils -->
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Three.js (r128) & OrbitControls (with safe fallback if blocked/offline) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js" crossorigin="anonymous"></script>
+    <!-- MediaPipe Hands (safely checked at runtime) -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous" defer></script>
     <style>
         body {
             font-family: 'Inter', sans-serif;
-            background-color: #090d16;
+            background-color: #060913;
             color: #f8fafc;
-            overflow-x: hidden;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
         }
-        /* Glassmorphic panels */
+        .font-mono-tech {
+            font-family: 'JetBrains Mono', monospace;
+        }
         .glass {
-            background: rgba(15, 23, 42, 0.72);
+            background: rgba(15, 23, 42, 0.74);
             backdrop-filter: blur(14px);
             -webkit-backdrop-filter: blur(14px);
             border: 1px solid rgba(148, 163, 184, 0.18);
         }
-        /* Mirror the video feed horizontally so moving right moves cursor right */
         .mirrored {
             transform: scaleX(-1);
         }
-        /* Custom range slider styling */
         input[type="range"] {
             -webkit-appearance: none;
             appearance: none;
-            background: rgba(148, 163, 184, 0.3);
+            background: rgba(148, 163, 184, 0.25);
             height: 6px;
             border-radius: 9999px;
             outline: none;
@@ -44,547 +44,1273 @@
         input[type="range"]::-webkit-slider-thumb {
             -webkit-appearance: none;
             appearance: none;
-            width: 16px;
-            height: 16px;
+            width: 14px;
+            height: 14px;
             border-radius: 50%;
             background: #22d3ee;
             cursor: pointer;
             box-shadow: 0 0 10px rgba(34, 211, 238, 0.7);
-            transition: transform 0.15s ease;
+            transition: transform 0.12s ease;
         }
         input[type="range"]::-webkit-slider-thumb:hover {
-            transform: scale(1.15);
+            transform: scale(1.18);
         }
-        /* Subtle animated glow for status badge */
         @keyframes pulse-ring {
-            0% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.5); }
+            0% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.55); }
             70% { box-shadow: 0 0 0 8px rgba(34, 211, 238, 0); }
             100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0); }
         }
         .pulse-active {
-            animation: pulse-ring 1.8s infinite;
+            animation: pulse-ring 1.6s infinite;
+        }
+        #threeStage canvas, #fallbackCanvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
         }
     </style>
 </head>
-<body class="min-h-screen flex flex-col items-center justify-between p-3 sm:p-5 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-[#090d16] to-black">
+<body class="h-screen w-screen flex flex-col justify-between bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-[#070b14] to-black relative">
 
-    <!-- Top Header & Status Bar -->
-    <header class="w-full max-w-5xl flex flex-wrap items-center justify-between gap-3 mb-3 z-20">
-        <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 to-fuchsia-500 flex items-center justify-center shadow-lg shadow-cyan-500/20">
-                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536M9 11l6-6 3 3-6 6H9v-3z"/>
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 19h14"/>
-                </svg>
-            </div>
-            <div>
-                <h1 class="text-lg sm:text-xl font-bold tracking-tight bg-gradient-to-r from-cyan-300 via-white to-fuchsia-300 bg-clip-text text-transparent">
-                    AirDraw Hand Tracking
-                </h1>
-                <p class="text-xs text-slate-400">Real-time AI Finger Skeleton & Gesture Canvas</p>
-            </div>
+    <!-- Top-Left Toggleable Camera Preview Card (~240px wide, 4:3) -->
+    <div id="pipCard" class="fixed top-3 left-3 sm:top-4 sm:left-4 z-40 w-44 sm:w-60 aspect-[4/3] rounded-2xl overflow-hidden glass shadow-2xl shadow-black/75 border border-slate-700/70 transition-all duration-300">
+        <video id="webcamVideo" class="absolute inset-0 w-full h-full object-cover mirrored opacity-85" playsinline muted></video>
+        <canvas id="skeletonCanvas" class="absolute inset-0 w-full h-full pointer-events-none z-10"></canvas>
+        <div id="pipPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/90 text-center p-2 z-0">
+            <svg class="w-6 h-6 text-cyan-400/70 mb-1" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+            </svg>
+            <span class="text-[10px] font-medium text-slate-300">2-Hand Skeleton Preview</span>
+            <span class="text-[9px] text-slate-500 mt-0.5">Click Start Camera or use sliders</span>
         </div>
+        <div class="absolute top-1.5 left-1.5 right-1.5 z-20 flex items-center justify-between">
+            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-950/80 text-[9px] font-mono-tech font-semibold text-slate-200 border border-slate-700/60">
+                <span id="pipDot" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+                CAM
+            </span>
+            <button id="pipHideBtn" class="px-2 py-0.5 rounded-md bg-slate-950/80 hover:bg-slate-800 text-[9px] font-semibold text-slate-300 border border-slate-700/60 cursor-pointer" title="Hide Camera Preview">
+                Hide
+            </button>
+        </div>
+    </div>
 
-        <!-- Status Badge -->
-        <div id="statusBadge" class="glass px-4 py-2 rounded-full flex items-center gap-2.5 text-sm font-medium shadow-md">
-            <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-slate-500 transition-colors"></span>
-            <span id="statusText" class="text-slate-200">Camera Off</span>
+    <!-- Top Header Bar -->
+    <header class="w-full max-w-7xl mx-auto px-3 sm:px-6 pt-2.5 pb-1.5 flex items-center justify-between z-20">
+        <!-- Spacer on small screens so top-left PiP doesn't overlap -->
+        <div class="w-44 sm:w-60 shrink-0"></div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+            <div class="text-right">
+                <div class="flex items-center justify-end gap-2">
+                    <h1 class="text-sm sm:text-lg font-extrabold tracking-tight bg-gradient-to-r from-cyan-300 via-white to-amber-300 bg-clip-text text-transparent">
+                        RoboArm 3D
+                    </h1>
+                    <span id="engineBadge" class="hidden md:inline-block text-[10px] font-mono-tech uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-400/25 text-cyan-300">
+                        3D • 2 Joints + Pinch
+                    </span>
+                </div>
+                <p class="text-[10px] sm:text-[11px] text-slate-400 hidden sm:block">Right X: Rotate • Left Y: Up/Down • Left Pinch/Open: Fwd/Back • Pinch: Grip</p>
+            </div>
+
+            <div class="glass px-3 py-1.5 rounded-full flex items-center gap-2 border border-slate-700/60">
+                <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 pulse-active transition-colors"></span>
+                <span id="statusText" class="text-xs font-medium text-slate-200">3D Ready</span>
+            </div>
         </div>
     </header>
 
-    <!-- Main Camera & Canvas Viewport -->
-    <main class="w-full max-w-5xl flex-1 flex flex-col items-center justify-center relative my-1">
-        <div id="viewportContainer" class="relative w-full aspect-[4/3] sm:aspect-video max-h-[68vh] rounded-2xl overflow-hidden glass shadow-2xl shadow-black/60 border border-slate-700/60 flex items-center justify-center bg-slate-950">
-            
-            <!-- Hidden/Background Mirrored Webcam Video -->
-            <video id="webcamVideo" class="absolute inset-0 w-full h-full object-cover mirrored opacity-85" playsinline muted></video>
-            
-            <!-- Persistent Drawing Canvas (Stores user strokes) -->
-            <canvas id="drawCanvas" class="absolute inset-0 w-full h-full pointer-events-none z-10"></canvas>
-            
-            <!-- Hand Tracking Skeleton Overlay Canvas (Sticks & Dots + Cursor) -->
-            <canvas id="skeletonCanvas" class="absolute inset-0 w-full h-full pointer-events-none z-20"></canvas>
+    <!-- Non-blocking Notice Banner -->
+    <div id="noticeBanner" class="hidden w-full max-w-3xl mx-auto px-3 z-30 mb-1">
+        <div class="rounded-xl bg-amber-500/15 border border-amber-400/40 px-3.5 py-1.5 flex items-center justify-between gap-2 text-xs text-amber-200 shadow-lg">
+            <span id="noticeText"></span>
+            <button id="dismissNoticeBtn" class="text-amber-300 hover:text-white font-bold px-1.5 cursor-pointer">&times;</button>
+        </div>
+    </div>
 
-            <!-- Start Screen Overlay -->
-            <div id="startOverlay" class="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/85 backdrop-blur-md p-6 text-center transition-opacity duration-300">
-                <div class="w-16 h-16 rounded-2xl bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center mb-4">
-                    <svg class="w-8 h-8 text-cyan-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
-                    </svg>
+    <!-- Main Center 3D Simulation Stage -->
+    <main class="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-1 relative flex items-center justify-center min-h-0">
+        <div id="simContainer" class="relative w-full h-full rounded-3xl overflow-hidden glass border border-slate-800/80 shadow-2xl shadow-black/80">
+            <div id="threeStage" class="w-full h-full"></div>
+            <canvas id="fallbackCanvas" class="hidden w-full h-full"></canvas>
+
+            <!-- Top-Right Payload Status Pill -->
+            <div class="absolute top-3 right-3 z-20 flex flex-col items-end gap-1.5 pointer-events-none">
+                <div id="payloadPill" class="glass px-3 py-1.5 rounded-xl border border-slate-700/70 flex items-center gap-2 text-xs font-mono-tech">
+                    <span id="payloadDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    <span id="payloadLabel" class="text-slate-200">CUBE: ON FLOOR</span>
                 </div>
-                <h2 class="text-xl sm:text-2xl font-bold text-white mb-2">Ready to Draw in Mid-Air?</h2>
-                <p class="text-sm text-slate-300 max-w-md mb-6 leading-relaxed">
-                    Allow access to your front camera so MediaPipe AI can track your hand with sticks &amp; dots. 
-                    All processing happens privately in your browser—no video is ever sent anywhere.
-                </p>
-                <button id="startBtnOverlay" class="px-7 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-semibold shadow-lg shadow-cyan-500/30 transition-all active:scale-95 flex items-center gap-2 cursor-pointer">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/>
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                    </svg>
-                    Start Camera
-                </button>
-                <div id="errorMessage" class="hidden mt-4 px-4 py-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs sm:text-sm max-w-md"></div>
+                <span id="stageHintText" class="text-[10px] text-slate-400 bg-slate-950/65 px-2.5 py-0.5 rounded-full border border-slate-800/70">
+                    Drag: Orbit 3D • Scroll: Zoom • Space: Pinch
+                </span>
             </div>
 
-            <!-- Subtle On-Screen Gesture Hint Pill -->
-            <div id="hintPill" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 z-20 glass px-3.5 py-1.5 rounded-full text-xs text-slate-200/90 whitespace-nowrap pointer-events-none">
-                Pinch thumb &amp; index finger to draw • Release to move cursor • Press <kbd class="px-1.5 py-0.5 rounded bg-slate-700 text-white font-mono">C</kbd> to clear
+            <!-- Always-Accessible Manual Test Controls Panel -->
+            <div id="manualControlsPanel" class="absolute bottom-3 left-3 right-3 sm:left-auto sm:right-3 sm:bottom-3 z-20 sm:w-80 glass rounded-2xl p-3 border border-slate-700/70 shadow-2xl">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-[10px] font-mono-tech uppercase tracking-wider text-cyan-300 font-semibold">Manual Test Controls</span>
+                    <div class="flex items-center gap-1.5">
+                        <button id="resetCubeBtn" class="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-[10px] font-medium text-amber-200 cursor-pointer" title="Reset Cube Position">
+                            Reset Cube
+                        </button>
+                        <button id="resetArmBtn" class="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-[10px] font-medium text-slate-200 cursor-pointer" title="Reset Arm & Camera">
+                            Reset Arm
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-1 gap-2 text-[11px]">
+                    <div>
+                        <div class="flex justify-between text-slate-300 mb-0.5">
+                            <span>Base Rotation</span>
+                            <span id="sliderRotVal" class="font-mono-tech text-cyan-300">0°</span>
+                        </div>
+                        <input id="sliderRot" type="range" min="-85" max="85" value="0" class="w-full">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-slate-300 mb-0.5">
+                            <span>Arm Height (Up/Down)</span>
+                            <span id="sliderHeightVal" class="font-mono-tech text-cyan-300">50%</span>
+                        </div>
+                        <input id="sliderHeight" type="range" min="0" max="100" value="50" class="w-full">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-slate-300 mb-0.5">
+                            <span>Arm Reach (Left Open/Pinch)</span>
+                            <span id="sliderReachVal" class="font-mono-tech text-cyan-300">50%</span>
+                        </div>
+                        <input id="sliderReach" type="range" min="0" max="100" value="50" class="w-full">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between items-center text-slate-300 mb-0.5">
+                            <span>Pincher Grip</span>
+                            <button id="togglePinchBtn" class="px-1.5 py-0.2 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-[10px] font-mono-tech text-amber-200 cursor-pointer">
+                                Toggle Pinch
+                            </button>
+                        </div>
+                        <input id="sliderPinch" type="range" min="0" max="100" value="0" class="w-full">
+                    </div>
+                </div>
             </div>
         </div>
     </main>
 
-    <!-- Bottom Controls Toolbar -->
-    <footer class="w-full max-w-5xl mt-3 z-20">
-        <div class="glass rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 sm:gap-4 shadow-xl">
-            
-            <!-- Left: Start/Stop & Clear -->
+    <!-- Bottom Telemetry & Camera Action Bar -->
+    <footer class="w-full max-w-7xl mx-auto px-3 sm:px-6 pt-1 pb-2.5 z-30">
+        <div class="glass rounded-2xl p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2.5 shadow-xl">
             <div class="flex items-center gap-2">
-                <button id="toggleCameraBtn" class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-sm transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer">
-                    <span id="toggleCameraLabel">Start Camera</span>
+                <button id="toggleCameraBtn" class="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs sm:text-sm transition-all active:scale-95 cursor-pointer">
+                    Start Camera
                 </button>
-                <button id="clearBtn" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-slate-200 font-medium text-sm transition-all active:scale-95 cursor-pointer" title="Clear Canvas (Shortcut: C)">
-                    Clear Canvas
+                <button id="togglePreviewBtn" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-slate-200 font-medium text-xs sm:text-sm transition-all active:scale-95 cursor-pointer">
+                    Hide Preview
                 </button>
             </div>
 
-            <!-- Center: Color Swatches & Brush Size -->
-            <div class="flex flex-wrap items-center gap-3 sm:gap-4">
-                <!-- Color Swatches -->
-                <div class="flex items-center gap-2" aria-label="Brush colors">
-                    <button class="color-swatch w-7 h-7 rounded-full bg-cyan-400 ring-2 ring-white ring-offset-2 ring-offset-slate-900 transition-transform hover:scale-110 cursor-pointer" data-color="#22d3ee" title="Cyan"></button>
-                    <button class="color-swatch w-7 h-7 rounded-full bg-fuchsia-400 opacity-80 hover:opacity-100 transition-transform hover:scale-110 cursor-pointer" data-color="#e879f9" title="Magenta"></button>
-                    <button class="color-swatch w-7 h-7 rounded-full bg-lime-400 opacity-80 hover:opacity-100 transition-transform hover:scale-110 cursor-pointer" data-color="#a3e635" title="Lime"></button>
-                    <button class="color-swatch w-7 h-7 rounded-full bg-yellow-300 opacity-80 hover:opacity-100 transition-transform hover:scale-110 cursor-pointer" data-color="#fde047" title="Yellow"></button>
-                    <button class="color-swatch w-7 h-7 rounded-full bg-white opacity-80 hover:opacity-100 transition-transform hover:scale-110 cursor-pointer" data-color="#ffffff" title="White"></button>
+            <!-- Live Readouts -->
+            <div class="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-2 max-w-3xl">
+                <div class="bg-slate-900/75 border border-slate-800 rounded-xl px-2.5 py-1.5">
+                    <div class="flex justify-between items-baseline">
+                        <span class="text-[10px] text-slate-400 uppercase">Rotation</span>
+                        <span id="telemetryRot" class="text-xs font-mono-tech font-bold text-cyan-300">0°</span>
+                    </div>
+                    <div class="w-full h-1 bg-slate-800 rounded-full mt-1 overflow-hidden">
+                        <div id="barRot" class="h-full bg-cyan-400 rounded-full transition-all duration-75" style="width: 50%;"></div>
+                    </div>
                 </div>
 
-                <!-- Brush Size Slider -->
-                <div class="flex items-center gap-2">
-                    <span class="text-xs text-slate-400">Size</span>
-                    <input id="brushSize" type="range" min="2" max="20" value="6" class="w-20 sm:w-24">
-                    <span id="brushSizeVal" class="text-xs font-mono text-cyan-300 w-5 text-right">6</span>
+                <div class="bg-slate-900/75 border border-slate-800 rounded-xl px-2.5 py-1.5">
+                    <div class="flex justify-between items-baseline">
+                        <span class="text-[10px] text-slate-400 uppercase">Height</span>
+                        <span id="telemetryHeight" class="text-xs font-mono-tech font-bold text-sky-300">50%</span>
+                    </div>
+                    <div class="w-full h-1 bg-slate-800 rounded-full mt-1 overflow-hidden">
+                        <div id="barHeight" class="h-full bg-sky-400 rounded-full transition-all duration-75" style="width: 50%;"></div>
+                    </div>
                 </div>
-            </div>
 
-            <!-- Right: Gesture Mode & Skeleton Toggle -->
-            <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
-                <select id="drawModeSelect" class="bg-slate-800/90 border border-slate-600/60 text-slate-200 text-xs sm:text-sm rounded-xl px-3 py-2 outline-none focus:border-cyan-400 cursor-pointer">
-                    <option value="pinch">Pinch to Draw</option>
-                    <option value="point">Index Finger Point</option>
-                </select>
+                <div class="bg-slate-900/75 border border-slate-800 rounded-xl px-2.5 py-1.5">
+                    <div class="flex justify-between items-baseline">
+                        <span class="text-[10px] text-slate-400 uppercase">Reach</span>
+                        <span id="telemetryReach" class="text-xs font-mono-tech font-bold text-indigo-300">50%</span>
+                    </div>
+                    <div class="w-full h-1 bg-slate-800 rounded-full mt-1 overflow-hidden">
+                        <div id="barReach" class="h-full bg-indigo-400 rounded-full transition-all duration-75" style="width: 50%;"></div>
+                    </div>
+                </div>
 
-                <label class="flex items-center gap-2 text-xs sm:text-sm text-slate-200 cursor-pointer select-none bg-slate-800/60 border border-slate-700/60 px-3 py-2 rounded-xl hover:bg-slate-800 transition-colors">
-                    <input id="showSkeleton" type="checkbox" checked class="accent-cyan-400 w-4 h-4 rounded cursor-pointer">
-                    <span>Sticks &amp; Dots</span>
-                </label>
+                <div class="bg-slate-900/75 border border-slate-800 rounded-xl px-2.5 py-1.5">
+                    <div class="flex justify-between items-baseline">
+                        <span class="text-[10px] text-slate-400 uppercase">Pincher</span>
+                        <span id="telemetryPinch" class="text-xs font-mono-tech font-bold text-amber-300">OPEN (0%)</span>
+                    </div>
+                    <div class="w-full h-1 bg-slate-800 rounded-full mt-1 overflow-hidden">
+                        <div id="barPinch" class="h-full bg-amber-400 rounded-full transition-all duration-75" style="width: 0%;"></div>
+                    </div>
+                </div>
             </div>
         </div>
     </footer>
 
     <script>
-        // --- DOM Elements ---
-        const videoEl = document.getElementById('webcamVideo');
-        const drawCanvas = document.getElementById('drawCanvas');
-        const skeletonCanvas = document.getElementById('skeletonCanvas');
-        const drawCtx = drawCanvas.getContext('2d');
-        const skeletonCtx = skeletonCanvas.getContext('2d');
+        (function () {
+            'use strict';
 
-        const startOverlay = document.getElementById('startOverlay');
-        const startBtnOverlay = document.getElementById('startBtnOverlay');
-        const toggleCameraBtn = document.getElementById('toggleCameraBtn');
-        const toggleCameraLabel = document.getElementById('toggleCameraLabel');
-        const clearBtn = document.getElementById('clearBtn');
-        const errorMessage = document.getElementById('errorMessage');
-        const hintPill = document.getElementById('hintPill');
+            // --- DOM References ---
+            const videoEl = document.getElementById('webcamVideo');
+            const skeletonCanvas = document.getElementById('skeletonCanvas');
+            const skeletonCtx = skeletonCanvas.getContext('2d');
+            const threeStage = document.getElementById('threeStage');
+            const fallbackCanvas = document.getElementById('fallbackCanvas');
+            const fallbackCtx = fallbackCanvas.getContext('2d');
+            const simContainer = document.getElementById('simContainer');
 
-        const statusDot = document.getElementById('statusDot');
-        const statusText = document.getElementById('statusText');
+            const pipCard = document.getElementById('pipCard');
+            const pipPlaceholder = document.getElementById('pipPlaceholder');
+            const pipDot = document.getElementById('pipDot');
+            const pipHideBtn = document.getElementById('pipHideBtn');
 
-        const colorSwatches = document.querySelectorAll('.color-swatch');
-        const brushSizeInput = document.getElementById('brushSize');
-        const brushSizeVal = document.getElementById('brushSizeVal');
-        const drawModeSelect = document.getElementById('drawModeSelect');
-        const showSkeletonCheckbox = document.getElementById('showSkeleton');
+            const noticeBanner = document.getElementById('noticeBanner');
+            const noticeText = document.getElementById('noticeText');
+            const dismissNoticeBtn = document.getElementById('dismissNoticeBtn');
 
-        // --- App State ---
-        let isRunning = false;
-        let mediaStream = null;
-        let animationFrameId = null;
-        let hands = null;
-        let isSendingFrame = false;
+            const statusDot = document.getElementById('statusDot');
+            const statusText = document.getElementById('statusText');
+            const engineBadge = document.getElementById('engineBadge');
+            const stageHintText = document.getElementById('stageHintText');
 
-        let currentColor = '#22d3ee';
-        let currentBrushSize = 6;
-        let drawMode = 'pinch'; // 'pinch' or 'point'
-        let showSkeleton = true;
+            const toggleCameraBtn = document.getElementById('toggleCameraBtn');
+            const togglePreviewBtn = document.getElementById('togglePreviewBtn');
+            const resetArmBtn = document.getElementById('resetArmBtn');
+            const resetCubeBtn = document.getElementById('resetCubeBtn');
+            const togglePinchBtn = document.getElementById('togglePinchBtn');
 
-        // Drawing cursor tracking
-        let isDrawing = false;
-        let lastX = null;
-        let lastY = null;
+            const sliderRot = document.getElementById('sliderRot');
+            const sliderHeight = document.getElementById('sliderHeight');
+            const sliderReach = document.getElementById('sliderReach');
+            const sliderPinch = document.getElementById('sliderPinch');
 
-        // MediaPipe Hand connections (21 landmarks)
-        const HAND_CONNECTIONS_LIST = (typeof HAND_CONNECTIONS !== 'undefined') ? HAND_CONNECTIONS : [
-            [0,1],[1,2],[2,3],[3,4],
-            [0,5],[5,6],[6,7],[7,8],
-            [5,9],[9,10],[10,11],[11,12],
-            [9,13],[13,14],[14,15],[15,16],
-            [13,17],[17,18],[18,19],[19,20],
-            [0,17]
-        ];
+            const sliderRotVal = document.getElementById('sliderRotVal');
+            const sliderHeightVal = document.getElementById('sliderHeightVal');
+            const sliderReachVal = document.getElementById('sliderReachVal');
 
-        // --- Utility Functions ---
-        function setStatus(text, state = 'idle') {
-            statusText.textContent = text;
-            statusDot.className = 'w-2.5 h-2.5 rounded-full transition-colors ';
-            if (state === 'drawing') {
-                statusDot.className += 'bg-cyan-400 pulse-active';
-            } else if (state === 'hover') {
-                statusDot.className += 'bg-emerald-400';
-            } else if (state === 'warn') {
-                statusDot.className += 'bg-amber-400';
-            } else if (state === 'error') {
-                statusDot.className += 'bg-rose-500';
-            } else {
-                statusDot.className += 'bg-slate-500';
-            }
-        }
+            const telemetryRot = document.getElementById('telemetryRot');
+            const telemetryHeight = document.getElementById('telemetryHeight');
+            const telemetryReach = document.getElementById('telemetryReach');
+            const telemetryPinch = document.getElementById('telemetryPinch');
 
-        function showError(msg) {
-            errorMessage.textContent = msg;
-            errorMessage.classList.remove('hidden');
-            setStatus('Camera Error', 'error');
-        }
+            const barRot = document.getElementById('barRot');
+            const barHeight = document.getElementById('barHeight');
+            const barReach = document.getElementById('barReach');
+            const barPinch = document.getElementById('barPinch');
 
-        function clearError() {
-            errorMessage.textContent = '';
-            errorMessage.classList.add('hidden');
-        }
+            const payloadDot = document.getElementById('payloadDot');
+            const payloadLabel = document.getElementById('payloadLabel');
 
-        // Resize canvases to match their displayed container cleanly without losing drawings
-        function resizeCanvases() {
-            const rect = drawCanvas.parentElement.getBoundingClientRect();
-            const width = Math.max(1, Math.floor(rect.width));
-            const height = Math.max(1, Math.floor(rect.height));
+            // --- Constants ---
+            const HAND_CONNECTIONS_LIST = [
+                [0, 1], [1, 2], [2, 3], [3, 4],
+                [0, 5], [5, 6], [6, 7], [7, 8],
+                [5, 9], [9, 10], [10, 11], [11, 12],
+                [9, 13], [13, 14], [14, 15], [15, 16],
+                [13, 17], [17, 18], [18, 19], [19, 20],
+                [0, 17]
+            ];
 
-            if (drawCanvas.width === width && drawCanvas.height === height) return;
+            const UPPER_ARM_LEN = 1.65;
+            const FOREARM_LEN = 1.45;
+            const CUBE_SIZE = 0.64;
 
-            // Preserve existing drawing canvas content
-            let tempCanvas = null;
-            if (drawCanvas.width > 0 && drawCanvas.height > 0) {
-                tempCanvas = document.createElement('canvas');
-                tempCanvas.width = drawCanvas.width;
-                tempCanvas.height = drawCanvas.height;
-                tempCanvas.getContext('2d').drawImage(drawCanvas, 0, 0);
-            }
+            // --- Simulation State ---
+            const state = {
+                targetRotDeg: 0,
+                targetHeight: 0.5,
+                targetReach: 0.5,
+                targetPinch: 0,
 
-            drawCanvas.width = width;
-            drawCanvas.height = height;
-            skeletonCanvas.width = width;
-            skeletonCanvas.height = height;
+                rotDeg: 0,
+                height: 0.5,
+                reach: 0.5,
+                pinch: 0,
 
-            if (tempCanvas) {
-                drawCtx.drawImage(tempCanvas, 0, 0, width, height);
-            }
-        }
+                cameraActive: false,
+                previewVisible: true,
+                useFallback2D: false,
 
-        function clearDrawingCanvas() {
-            drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
-            lastX = null;
-            lastY = null;
-        }
-
-        function updateHintText() {
-            if (drawMode === 'pinch') {
-                hintPill.innerHTML = 'Pinch thumb &amp; index finger to draw &bull; Open hand to move cursor &bull; Press <kbd class="px-1.5 py-0.5 rounded bg-slate-700 text-white font-mono">C</kbd> to clear';
-            } else {
-                hintPill.innerHTML = 'Raise index finger (curl others) to draw &bull; Open hand to move cursor &bull; Press <kbd class="px-1.5 py-0.5 rounded bg-slate-700 text-white font-mono">C</kbd> to clear';
-            }
-        }
-
-        // --- Distance & Gesture Helpers ---
-        function getDistance(p1, p2) {
-            const dx = p1.x - p2.x;
-            const dy = p1.y - p2.y;
-            return Math.hypot(dx, dy);
-        }
-
-        // Convert normalized MediaPipe landmark to mirrored canvas pixel coordinates
-        function toCanvasCoords(landmark, width, height) {
-            return {
-                x: (1 - landmark.x) * width, // Mirror horizontally to match mirrored video
-                y: landmark.y * height
+                cubeAttached: false,
+                cubeX: 0.75,
+                cubeY: CUBE_SIZE * 0.5,
+                cubeZ: 1.35
             };
-        }
 
-        function detectDrawingGesture(landmarks) {
-            const thumbTip = landmarks[4];
-            const indexTip = landmarks[8];
-            const indexPip = landmarks[6];
-            const middleTip = landmarks[12];
-            const middlePip = landmarks[10];
-            const ringTip = landmarks[16];
-            const ringPip = landmarks[14];
-            const pinkyTip = landmarks[20];
-            const pinkyPip = landmarks[18];
+            let mediaStream = null;
+            let handsInstance = null;
+            let isSendingFrame = false;
+            let loopHandle = null;
+            const heldKeys = new Set();
 
-            if (drawMode === 'pinch') {
-                // Pinch threshold relative to normalized coordinates
-                const pinchDist = getDistance(thumbTip, indexTip);
-                return pinchDist < 0.055;
-            } else {
-                // Index finger raised, middle/ring/pinky curled
-                const indexExtended = indexTip.y < indexPip.y - 0.02;
-                const middleCurled = middleTip.y > middlePip.y;
-                const ringCurled = ringTip.y > ringPip.y;
-                const pinkyCurled = pinkyTip.y > pinkyPip.y;
-                return indexExtended && middleCurled && ringCurled && pinkyCurled;
-            }
-        }
+            // --- Three.js Objects ---
+            let scene = null;
+            let threeCamera = null;
+            let renderer = null;
+            let orbitControls = null;
+            let turretGroup = null;
+            let shoulderJoint = null;
+            let elbowJoint = null;
+            let wristMount = null;
+            let leftJawPivot = null;
+            let rightJawPivot = null;
+            let payloadMesh = null;
 
-        // --- MediaPipe Results Handler ---
-        function onHandResults(results) {
-            const w = skeletonCanvas.width;
-            const h = skeletonCanvas.height;
+            // --- Fallback 3D-Projected Canvas Camera State ---
+            let fbYaw = 0.72;
+            let fbPitch = 0.42;
+            let fbDist = 7.8;
+            let fbDragging = false;
+            let fbLastX = 0;
+            let fbLastY = 0;
 
-            // Clear only the skeleton overlay every frame
-            skeletonCtx.clearRect(0, 0, w, h);
-
-            if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
-                isDrawing = false;
-                lastX = null;
-                lastY = null;
-                if (isRunning) setStatus('No Hand Detected', 'warn');
-                return;
+            function clamp(v, min, max) {
+                return Math.max(min, Math.min(max, v));
             }
 
-            const landmarks = results.multiHandLandmarks[0];
-            const drawingNow = detectDrawingGesture(landmarks);
+            function lerp(a, b, t) {
+                return a + (b - a) * t;
+            }
 
-            // 1. Draw "Sticks & Dots" skeleton overlay if enabled
-            if (showSkeleton) {
+            function showNotice(msg) {
+                noticeText.textContent = msg;
+                noticeBanner.classList.remove('hidden');
+            }
+
+            function setStatus(text, tone) {
+                statusText.textContent = text;
+                statusDot.className = 'w-2.5 h-2.5 rounded-full transition-colors ';
+                pipDot.className = 'w-1.5 h-1.5 rounded-full ';
+                if (tone === 'active') {
+                    statusDot.className += 'bg-cyan-400 pulse-active';
+                    pipDot.className += 'bg-emerald-400';
+                } else if (tone === 'warn') {
+                    statusDot.className += 'bg-amber-400';
+                    pipDot.className += 'bg-amber-400';
+                } else if (tone === 'error') {
+                    statusDot.className += 'bg-rose-500';
+                    pipDot.className += 'bg-rose-500';
+                } else {
+                    statusDot.className += 'bg-emerald-400';
+                    pipDot.className += 'bg-slate-500';
+                }
+            }
+
+            // Solves Shoulder & Elbow angles for the 2-joint arm from reach (0..1) and height (0..1)
+            function solveTwoJointAngles(reachNorm, heightNorm) {
+                const maxReach = UPPER_ARM_LEN + FOREARM_LEN - 0.15;
+                const minReach = 0.85;
+                const r = lerp(minReach, maxReach, clamp(reachNorm, 0, 1));
+                const targetY = lerp(-0.55, 2.25, clamp(heightNorm, 0, 1));
+
+                const dy = targetY - 0.87;
+                const dist = clamp(Math.hypot(r, dy), 0.7, UPPER_ARM_LEN + FOREARM_LEN - 0.05);
+
+                const cosElbow = clamp(
+                    (dist * dist - UPPER_ARM_LEN * UPPER_ARM_LEN - FOREARM_LEN * FOREARM_LEN) /
+                    (2 * UPPER_ARM_LEN * FOREARM_LEN),
+                    -1,
+                    1
+                );
+                const elbowAngle = Math.acos(cosElbow);
+
+                const angleToTarget = Math.atan2(dy, r);
+                const cosShoulderOffset = clamp(
+                    (UPPER_ARM_LEN * UPPER_ARM_LEN + dist * dist - FOREARM_LEN * FOREARM_LEN) /
+                    (2 * UPPER_ARM_LEN * dist),
+                    -1,
+                    1
+                );
+                const shoulderOffset = Math.acos(cosShoulderOffset);
+
+                const shoulderPitch = -(angleToTarget + shoulderOffset);
+                const elbowPitch = elbowAngle;
+                return { shoulderPitch, elbowPitch };
+            }
+
+            // Computes exact 3D joints & pincher tip for both Three.js and Canvas fallback
+            function computeArmKinematics(rotDeg, heightNorm, reachNorm, pinchNorm) {
+                const yawRad = (rotDeg * Math.PI) / 180;
+                const cosY = Math.cos(yawRad);
+                const sinY = Math.sin(yawRad);
+
+                function rotateYaw(x, y, z) {
+                    return {
+                        x: x * cosY + z * sinY,
+                        y: y,
+                        z: -x * sinY + z * cosY
+                    };
+                }
+
+                const shoulderLocal = { x: 0, y: 0.87, z: 0 };
+                const shoulderWorld = rotateYaw(shoulderLocal.x, shoulderLocal.y, shoulderLocal.z);
+
+                const { shoulderPitch, elbowPitch } = solveTwoJointAngles(reachNorm, heightNorm);
+
+                // In Three.js local space of turretGroup: +Z is forward, +Y is up.
+                // Rotating around X by angle 'a' maps (0, 0, L) -> (0, -L*sin(a), L*cos(a)).
+                const upperEndLocal = {
+                    x: 0,
+                    y: shoulderLocal.y - UPPER_ARM_LEN * Math.sin(shoulderPitch),
+                    z: UPPER_ARM_LEN * Math.cos(shoulderPitch)
+                };
+                const elbowWorld = rotateYaw(upperEndLocal.x, upperEndLocal.y, upperEndLocal.z);
+
+                const totalPitch = shoulderPitch + elbowPitch;
+                const forearmEndLocal = {
+                    x: 0,
+                    y: upperEndLocal.y - FOREARM_LEN * Math.sin(totalPitch),
+                    z: upperEndLocal.z + FOREARM_LEN * Math.cos(totalPitch)
+                };
+                const wristWorld = rotateYaw(forearmEndLocal.x, forearmEndLocal.y, forearmEndLocal.z);
+
+                // Pincher tip extends 0.62 units forward along forearm direction
+                const tipLocal = {
+                    x: 0,
+                    y: forearmEndLocal.y - 0.62 * Math.sin(totalPitch),
+                    z: forearmEndLocal.z + 0.62 * Math.cos(totalPitch)
+                };
+                const tipWorld = rotateYaw(tipLocal.x, tipLocal.y, tipLocal.z);
+
+                const jawSpread = lerp(0.28, 0.05, clamp(pinchNorm, 0, 1));
+                const leftJawTipLocal = {
+                    x: -jawSpread,
+                    y: forearmEndLocal.y - 0.62 * Math.sin(totalPitch),
+                    z: forearmEndLocal.z + 0.62 * Math.cos(totalPitch)
+                };
+                const rightJawTipLocal = {
+                    x: jawSpread,
+                    y: forearmEndLocal.y - 0.62 * Math.sin(totalPitch),
+                    z: forearmEndLocal.z + 0.62 * Math.cos(totalPitch)
+                };
+
+                return {
+                    shoulderPitch,
+                    elbowPitch,
+                    shoulderWorld,
+                    elbowWorld,
+                    wristWorld,
+                    tipWorld,
+                    leftJawTipWorld: rotateYaw(leftJawTipLocal.x, leftJawTipLocal.y, leftJawTipLocal.z),
+                    rightJawTipWorld: rotateYaw(rightJawTipLocal.x, rightJawTipLocal.y, rightJawTipLocal.z)
+                };
+            }
+
+            // --- Primary Three.js Initialization ---
+            function initThreeScene() {
+                try {
+                    if (typeof THREE === 'undefined') {
+                        throw new Error('THREE global not defined');
+                    }
+
+                    const w = Math.max(1, threeStage.clientWidth);
+                    const h = Math.max(1, threeStage.clientHeight);
+
+                    scene = new THREE.Scene();
+                    scene.background = new THREE.Color(0x060913);
+                    scene.fog = new THREE.FogExp2(0x060913, 0.04);
+
+                    threeCamera = new THREE.PerspectiveCamera(45, w / h, 0.1, 100);
+                    threeCamera.position.set(4.6, 3.6, 5.2);
+
+                    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
+                    renderer.setSize(w, h);
+                    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+                    renderer.shadowMap.enabled = true;
+                    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                    renderer.toneMappingExposure = 1.15;
+
+                    threeStage.innerHTML = '';
+                    threeStage.appendChild(renderer.domElement);
+
+                    if (typeof THREE.OrbitControls === 'function') {
+                        orbitControls = new THREE.OrbitControls(threeCamera, renderer.domElement);
+                        orbitControls.target.set(0, 1.35, 0.4);
+                        orbitControls.enableDamping = true;
+                        orbitControls.dampingFactor = 0.07;
+                        orbitControls.minDistance = 2.5;
+                        orbitControls.maxDistance = 14;
+                        orbitControls.maxPolarAngle = Math.PI * 0.49;
+                        orbitControls.update();
+                    } else {
+                        threeCamera.lookAt(0, 1.35, 0.4);
+                        bindBasicCameraDrag(renderer.domElement);
+                    }
+
+                    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.9);
+                    scene.add(hemiLight);
+
+                    const dirLight = new THREE.DirectionalLight(0xffffff, 1.35);
+                    dirLight.position.set(5, 8.5, 6);
+                    dirLight.castShadow = true;
+                    dirLight.shadow.mapSize.width = 1024;
+                    dirLight.shadow.mapSize.height = 1024;
+                    scene.add(dirLight);
+
+                    const rimLight = new THREE.DirectionalLight(0x22d3ee, 0.7);
+                    rimLight.position.set(-6, 4, -5);
+                    scene.add(rimLight);
+
+                    const floorMesh = new THREE.Mesh(
+                        new THREE.PlaneGeometry(24, 24),
+                        new THREE.MeshStandardMaterial({ color: 0x0b1120, roughness: 0.85, metalness: 0.1 })
+                    );
+                    floorMesh.rotation.x = -Math.PI / 2;
+                    floorMesh.receiveShadow = true;
+                    scene.add(floorMesh);
+
+                    const grid = new THREE.GridHelper(16, 32, 0x22d3ee, 0x1e293b);
+                    grid.position.y = 0.005;
+                    scene.add(grid);
+
+                    const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.75 });
+                    const armBodyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.55 });
+                    const accentCyanMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, roughness: 0.3, metalness: 0.6 });
+                    const jointCapMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.25, metalness: 0.8 });
+                    const jawMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x451a03, roughness: 0.3, metalness: 0.65 });
+
+                    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.12, 0.32, 32), darkMetal);
+                    pedestal.position.y = 0.16;
+                    pedestal.castShadow = true;
+                    pedestal.receiveShadow = true;
+                    scene.add(pedestal);
+
+                    turretGroup = new THREE.Group();
+                    turretGroup.position.y = 0.32;
+                    scene.add(turretGroup);
+
+                    const turretHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 0.55, 28), darkMetal);
+                    turretHousing.position.y = 0.275;
+                    turretHousing.castShadow = true;
+                    turretGroup.add(turretHousing);
+
+                    const turretRing = new THREE.Mesh(new THREE.TorusGeometry(0.73, 0.04, 12, 32), accentCyanMat);
+                    turretRing.rotation.x = Math.PI / 2;
+                    turretRing.position.y = 0.06;
+                    turretGroup.add(turretRing);
+
+                    // Joint 1: Shoulder
+                    shoulderJoint = new THREE.Group();
+                    shoulderJoint.position.set(0, 0.55, 0);
+                    turretGroup.add(shoulderJoint);
+
+                    const shoulderHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.66, 24), jointCapMat);
+                    shoulderHousing.rotation.z = Math.PI / 2;
+                    shoulderHousing.castShadow = true;
+                    shoulderJoint.add(shoulderHousing);
+
+                    const upperArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, UPPER_ARM_LEN), armBodyMat);
+                    upperArmMesh.position.set(0, 0, UPPER_ARM_LEN * 0.5);
+                    upperArmMesh.castShadow = true;
+                    shoulderJoint.add(upperArmMesh);
+
+                    const upperStripe = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, UPPER_ARM_LEN * 0.7), accentCyanMat);
+                    upperStripe.position.set(0, 0.06, UPPER_ARM_LEN * 0.5);
+                    shoulderJoint.add(upperStripe);
+
+                    // Joint 2: Elbow
+                    elbowJoint = new THREE.Group();
+                    elbowJoint.position.set(0, 0, UPPER_ARM_LEN);
+                    shoulderJoint.add(elbowJoint);
+
+                    const elbowHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.54, 24), jointCapMat);
+                    elbowHousing.rotation.z = Math.PI / 2;
+                    elbowHousing.castShadow = true;
+                    elbowJoint.add(elbowHousing);
+
+                    const forearmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.22, FOREARM_LEN), armBodyMat);
+                    forearmMesh.position.set(0, 0, FOREARM_LEN * 0.5);
+                    forearmMesh.castShadow = true;
+                    elbowJoint.add(forearmMesh);
+
+                    // 2-Jaw Pincher
+                    wristMount = new THREE.Group();
+                    wristMount.position.set(0, 0, FOREARM_LEN);
+                    elbowJoint.add(wristMount);
+
+                    const wristCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.22, 20), darkMetal);
+                    wristCollar.rotation.x = Math.PI / 2;
+                    wristCollar.position.z = 0.11;
+                    wristMount.add(wristCollar);
+
+                    const jawYoke = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.12, 0.12), darkMetal);
+                    jawYoke.position.z = 0.24;
+                    wristMount.add(jawYoke);
+
+                    leftJawPivot = new THREE.Group();
+                    leftJawPivot.position.set(-0.22, 0, 0.28);
+                    wristMount.add(leftJawPivot);
+
+                    const leftJawFinger = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.42), jawMat);
+                    leftJawFinger.position.set(0, 0, 0.21);
+                    leftJawFinger.castShadow = true;
+                    leftJawPivot.add(leftJawFinger);
+
+                    rightJawPivot = new THREE.Group();
+                    rightJawPivot.position.set(0.22, 0, 0.28);
+                    wristMount.add(rightJawPivot);
+
+                    const rightJawFinger = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.42), jawMat);
+                    rightJawFinger.position.set(0, 0, 0.21);
+                    rightJawFinger.castShadow = true;
+                    rightJawPivot.add(rightJawFinger);
+
+                    // Grippable Cube
+                    payloadMesh = new THREE.Mesh(
+                        new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE),
+                        new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.25 })
+                    );
+                    payloadMesh.position.set(state.cubeX, state.cubeY, state.cubeZ);
+                    payloadMesh.castShadow = true;
+                    payloadMesh.receiveShadow = true;
+                    scene.add(payloadMesh);
+
+                    state.useFallback2D = false;
+                    threeStage.classList.remove('hidden');
+                    fallbackCanvas.classList.add('hidden');
+                    engineBadge.textContent = 'Three.js • 2 Joints + Pinch';
+                } catch (err) {
+                    console.warn('Three.js unavailable, using 3D-projected Canvas fallback:', err);
+                    enableFallback2D();
+                }
+            }
+
+            function bindBasicCameraDrag(targetEl) {
+                targetEl.addEventListener('pointerdown', function (e) {
+                    fbDragging = true;
+                    fbLastX = e.clientX;
+                    fbLastY = e.clientY;
+                });
+                window.addEventListener('pointermove', function (e) {
+                    if (!fbDragging) return;
+                    const dx = e.clientX - fbLastX;
+                    const dy = e.clientY - fbLastY;
+                    fbLastX = e.clientX;
+                    fbLastY = e.clientY;
+                    fbYaw -= dx * 0.008;
+                    fbPitch = clamp(fbPitch + dy * 0.008, 0.12, 1.35);
+                });
+                window.addEventListener('pointerup', function () {
+                    fbDragging = false;
+                });
+                targetEl.addEventListener('wheel', function (e) {
+                    e.preventDefault();
+                    fbDist = clamp(fbDist + e.deltaY * 0.005, 4.2, 14);
+                }, { passive: false });
+            }
+
+            function enableFallback2D() {
+                state.useFallback2D = true;
+                threeStage.classList.add('hidden');
+                fallbackCanvas.classList.remove('hidden');
+                engineBadge.textContent = '3D Canvas • 2 Joints + Pinch';
+                stageHintText.textContent = 'Drag: Orbit 3D • Scroll: Zoom • Space: Pinch';
+                bindBasicCameraDrag(fallbackCanvas);
+                resizeCanvases();
+            }
+
+            // Projects a 3D world point (x, y, z) to 2D canvas coordinates using yaw/pitch orbit camera
+            function project3D(pt, w, h) {
+                const cy = Math.cos(fbYaw);
+                const sy = Math.sin(fbYaw);
+                const cp = Math.cos(fbPitch);
+                const sp = Math.sin(fbPitch);
+
+                // Shift relative to look target (0, 1.25, 0.4)
+                const rx = pt.x;
+                const ry = pt.y - 1.25;
+                const rz = pt.z - 0.4;
+
+                // Yaw around Y
+                const x1 = rx * cy - rz * sy;
+                const z1 = rx * sy + rz * cy;
+
+                // Pitch around X
+                const y2 = ry * cp - z1 * sp;
+                const z2 = ry * sp + z1 * cp + fbDist;
+
+                const fovScale = (Math.min(w, h) * 0.85) / Math.max(0.4, z2);
+                return {
+                    x: w * 0.5 + x1 * fovScale,
+                    y: h * 0.52 - y2 * fovScale,
+                    scale: fovScale
+                };
+            }
+
+            function drawThickLine3D(ctx, pA, pB, w, h, color, widthPx) {
+                const a = project3D(pA, w, h);
+                const b = project3D(pB, w, h);
+                ctx.save();
+                ctx.strokeStyle = color;
+                ctx.lineWidth = widthPx;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(a.x, a.y);
+                ctx.lineTo(b.x, b.y);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            function renderFallback3DScene(kin) {
+                const w = fallbackCanvas.width;
+                const h = fallbackCanvas.height;
+                if (w === 0 || h === 0) return;
+
+                fallbackCtx.clearRect(0, 0, w, h);
+                const bgGrad = fallbackCtx.createRadialGradient(w * 0.5, h * 0.3, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+                bgGrad.addColorStop(0, '#0f172a');
+                bgGrad.addColorStop(1, '#050811');
+                fallbackCtx.fillStyle = bgGrad;
+                fallbackCtx.fillRect(0, 0, w, h);
+
+                // Glowing 3D Floor Grid
+                fallbackCtx.save();
+                fallbackCtx.lineWidth = 1;
+                for (let i = -6; i <= 6; i++) {
+                    const isAxis = i === 0;
+                    fallbackCtx.strokeStyle = isAxis ? 'rgba(34, 211, 238, 0.35)' : 'rgba(51, 65, 85, 0.45)';
+                    const p1 = project3D({ x: i * 0.8, y: 0, z: -4.8 }, w, h);
+                    const p2 = project3D({ x: i * 0.8, y: 0, z: 4.8 }, w, h);
+                    fallbackCtx.beginPath();
+                    fallbackCtx.moveTo(p1.x, p1.y);
+                    fallbackCtx.lineTo(p2.x, p2.y);
+                    fallbackCtx.stroke();
+
+                    const p3 = project3D({ x: -4.8, y: 0, z: i * 0.8 }, w, h);
+                    const p4 = project3D({ x: 4.8, y: 0, z: i * 0.8 }, w, h);
+                    fallbackCtx.beginPath();
+                    fallbackCtx.moveTo(p3.x, p3.y);
+                    fallbackCtx.lineTo(p4.x, p4.y);
+                    fallbackCtx.stroke();
+                }
+                fallbackCtx.restore();
+
+                // Pedestal & Turret Base
+                drawThickLine3D(fallbackCtx, { x: 0, y: 0, z: 0 }, { x: 0, y: 0.32, z: 0 }, w, h, '#334155', 28);
+                drawThickLine3D(fallbackCtx, { x: 0, y: 0.32, z: 0 }, kin.shoulderWorld, w, h, '#0ea5e9', 18);
+
+                // Joint 1 -> Upper Arm -> Joint 2 -> Forearm
+                drawThickLine3D(fallbackCtx, kin.shoulderWorld, kin.elbowWorld, w, h, '#e2e8f0', 13);
+                drawThickLine3D(fallbackCtx, kin.elbowWorld, kin.wristWorld, w, h, '#cbd5e1', 10);
+
+                // 2-Jaw Pincher
+                drawThickLine3D(fallbackCtx, kin.wristWorld, kin.leftJawTipWorld, w, h, '#f59e0b', 6);
+                drawThickLine3D(fallbackCtx, kin.wristWorld, kin.rightJawTipWorld, w, h, '#f59e0b', 6);
+
+                // Joint Markers
+                [kin.shoulderWorld, kin.elbowWorld, kin.wristWorld].forEach(function (pt, idx) {
+                    const proj = project3D(pt, w, h);
+                    fallbackCtx.beginPath();
+                    fallbackCtx.arc(proj.x, proj.y, idx === 2 ? 5 : 7, 0, Math.PI * 2);
+                    fallbackCtx.fillStyle = idx === 2 ? '#fbbf24' : '#22d3ee';
+                    fallbackCtx.fill();
+                });
+
+                // 3D Cube wireframe/solid projection
+                const hs = CUBE_SIZE * 0.5;
+                const cx = state.cubeX;
+                const cy = state.cubeY;
+                const cz = state.cubeZ;
+                const corners = [
+                    { x: cx - hs, y: cy - hs, z: cz - hs },
+                    { x: cx + hs, y: cy - hs, z: cz - hs },
+                    { x: cx + hs, y: cy + hs, z: cz - hs },
+                    { x: cx - hs, y: cy + hs, z: cz - hs },
+                    { x: cx - hs, y: cy - hs, z: cz + hs },
+                    { x: cx + hs, y: cy - hs, z: cz + hs },
+                    { x: cx + hs, y: cy + hs, z: cz + hs },
+                    { x: cx - hs, y: cy + hs, z: cz + hs }
+                ].map(function (c) { return project3D(c, w, h); });
+
+                const edges = [
+                    [0, 1], [1, 2], [2, 3], [3, 0],
+                    [4, 5], [5, 6], [6, 7], [7, 4],
+                    [0, 4], [1, 5], [2, 6], [3, 7]
+                ];
+                fallbackCtx.save();
+                fallbackCtx.strokeStyle = state.cubeAttached ? '#34d399' : '#fbbf24';
+                fallbackCtx.lineWidth = 2.5;
+                edges.forEach(function (e) {
+                    fallbackCtx.beginPath();
+                    fallbackCtx.moveTo(corners[e[0]].x, corners[e[0]].y);
+                    fallbackCtx.lineTo(corners[e[1]].x, corners[e[1]].y);
+                    fallbackCtx.stroke();
+                });
+                fallbackCtx.restore();
+            }
+
+            function updateArmAndPayload(dt) {
+                const kin = computeArmKinematics(state.rotDeg, state.height, state.reach, state.pinch);
+
+                const distToCube = Math.hypot(
+                    kin.tipWorld.x - state.cubeX,
+                    kin.tipWorld.y - state.cubeY,
+                    kin.tipWorld.z - state.cubeZ
+                );
+
+                if (state.pinch > 0.65 && !state.cubeAttached && distToCube < 0.72) {
+                    state.cubeAttached = true;
+                } else if (state.pinch < 0.35 && state.cubeAttached) {
+                    state.cubeAttached = false;
+                }
+
+                if (state.cubeAttached) {
+                    state.cubeX = kin.tipWorld.x;
+                    state.cubeY = Math.max(CUBE_SIZE * 0.5, kin.tipWorld.y);
+                    state.cubeZ = kin.tipWorld.z;
+                    payloadDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                    payloadLabel.textContent = 'CUBE: GRIPPED';
+                } else {
+                    if (state.cubeY > CUBE_SIZE * 0.5) {
+                        state.cubeY = Math.max(CUBE_SIZE * 0.5, state.cubeY - 4.5 * dt);
+                    }
+                    payloadDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                    payloadLabel.textContent = distToCube < 0.72 && state.pinch <= 0.65
+                        ? 'CUBE: PINCH TO GRIP'
+                        : 'CUBE: ON FLOOR';
+                }
+
+                if (!state.useFallback2D && scene && turretGroup && shoulderJoint && elbowJoint) {
+                    turretGroup.rotation.y = THREE.MathUtils.degToRad(state.rotDeg);
+                    shoulderJoint.rotation.x = kin.shoulderPitch;
+                    elbowJoint.rotation.x = kin.elbowPitch;
+
+                    const jawAngle = lerp(0.34, -0.06, state.pinch);
+                    leftJawPivot.rotation.y = -jawAngle;
+                    rightJawPivot.rotation.y = jawAngle;
+
+                    if (payloadMesh) {
+                        payloadMesh.position.set(state.cubeX, state.cubeY, state.cubeZ);
+                        payloadMesh.material.color.setHex(state.cubeAttached ? 0x34d399 : 0xf59e0b);
+                    }
+                    if (orbitControls) {
+                        orbitControls.update();
+                    }
+                    renderer.render(scene, threeCamera);
+                } else {
+                    renderFallback3DScene(kin);
+                }
+            }
+
+            // --- Two-Hand Gesture Mapping ---
+            function computePinchStrength(landmarks) {
+                const thumb = landmarks[4];
+                const index = landmarks[8];
+                const dist = Math.hypot(thumb.x - index.x, thumb.y - index.y);
+                return clamp((0.095 - dist) / 0.055, 0, 1);
+            }
+
+            // High-sensitivity reach from left-hand pinch/open (thumb 4 to index 8) + finger spread
+            // Mapped across a tight 0.025..0.135 range so small movements cover 0%..100% reach
+            function computeLeftHandReach(landmarks) {
+                const thumb = landmarks[4];
+                const index = landmarks[8];
+                const pinky = landmarks[20];
+                const pinchDist = Math.hypot(thumb.x - index.x, thumb.y - index.y);
+                const spreadDist = Math.hypot(index.x - pinky.x, index.y - pinky.y);
+
+                const pinchReach = clamp((pinchDist - 0.025) / 0.11, 0, 1);
+                const spreadReach = clamp((spreadDist - 0.055) / 0.14, 0, 1);
+                const combined = clamp(pinchReach * 0.78 + spreadReach * 0.22, 0, 1);
+                // Slight sensitivity curve near extremes for narrow camera FOVs
+                return clamp((combined - 0.5) * 1.25 + 0.5, 0, 1);
+            }
+
+            function drawSkeleton(landmarks, color, pinchVal) {
+                const w = skeletonCanvas.width;
+                const h = skeletonCanvas.height;
+                if (w === 0 || h === 0) return;
+
                 skeletonCtx.save();
-                // Glowing connector lines ("sticks")
-                skeletonCtx.strokeStyle = drawingNow ? 'rgba(34, 211, 238, 0.9)' : 'rgba(148, 163, 184, 0.75)';
-                skeletonCtx.lineWidth = 2.5;
-                skeletonCtx.shadowColor = drawingNow ? '#22d3ee' : 'rgba(56, 189, 248, 0.4)';
-                skeletonCtx.shadowBlur = drawingNow ? 10 : 4;
-
+                skeletonCtx.strokeStyle = color;
+                skeletonCtx.lineWidth = 2;
                 skeletonCtx.beginPath();
-                for (const [startIdx, endIdx] of HAND_CONNECTIONS_LIST) {
-                    const p1 = toCanvasCoords(landmarks[startIdx], w, h);
-                    const p2 = toCanvasCoords(landmarks[endIdx], w, h);
-                    skeletonCtx.moveTo(p1.x, p1.y);
-                    skeletonCtx.lineTo(p2.x, p2.y);
+                for (let i = 0; i < HAND_CONNECTIONS_LIST.length; i++) {
+                    const conn = HAND_CONNECTIONS_LIST[i];
+                    const p1 = landmarks[conn[0]];
+                    const p2 = landmarks[conn[1]];
+                    skeletonCtx.moveTo((1 - p1.x) * w, p1.y * h);
+                    skeletonCtx.lineTo((1 - p2.x) * w, p2.y * h);
                 }
                 skeletonCtx.stroke();
 
-                // Crisp circular dots at each of the 21 landmarks
-                skeletonCtx.shadowBlur = 0;
                 for (let i = 0; i < landmarks.length; i++) {
-                    const pt = toCanvasCoords(landmarks[i], w, h);
-                    const isFingertip = (i === 4 || i === 8 || i === 12 || i === 16 || i === 20);
+                    const lm = landmarks[i];
+                    const isTip = (i === 4 || i === 8 || i === 12 || i === 16 || i === 20);
                     skeletonCtx.beginPath();
-                    skeletonCtx.arc(pt.x, pt.y, isFingertip ? 5 : 3.2, 0, Math.PI * 2);
-                    skeletonCtx.fillStyle = (i === 8) ? currentColor : (isFingertip ? '#ffffff' : '#38bdf8');
+                    skeletonCtx.arc((1 - lm.x) * w, lm.y * h, isTip ? 3.2 : 1.8, 0, Math.PI * 2);
+                    skeletonCtx.fillStyle = isTip ? '#ffffff' : color;
                     skeletonCtx.fill();
+                }
+
+                if (pinchVal > 0.55) {
+                    const thumb = landmarks[4];
+                    const index = landmarks[8];
+                    skeletonCtx.beginPath();
+                    skeletonCtx.arc(((1 - (thumb.x + index.x) * 0.5)) * w, ((thumb.y + index.y) * 0.5) * h, 8, 0, Math.PI * 2);
+                    skeletonCtx.strokeStyle = '#fbbf24';
+                    skeletonCtx.lineWidth = 2;
+                    skeletonCtx.stroke();
                 }
                 skeletonCtx.restore();
             }
 
-            // 2. Highlight ring around the Index Fingertip (landmark 8) cursor
-            const cursor = toCanvasCoords(landmarks[8], w, h);
-            skeletonCtx.save();
-            skeletonCtx.beginPath();
-            skeletonCtx.arc(cursor.x, cursor.y, drawingNow ? (currentBrushSize / 2 + 8) : 14, 0, Math.PI * 2);
-            skeletonCtx.strokeStyle = drawingNow ? currentColor : 'rgba(255, 255, 255, 0.85)';
-            skeletonCtx.lineWidth = drawingNow ? 3 : 2;
-            skeletonCtx.shadowColor = currentColor;
-            skeletonCtx.shadowBlur = drawingNow ? 14 : 6;
-            skeletonCtx.stroke();
-            skeletonCtx.restore();
+            function onHandResults(results) {
+                if (!state.cameraActive) return;
+                skeletonCtx.clearRect(0, 0, skeletonCanvas.width, skeletonCanvas.height);
 
-            // 3. Handle persistent drawing strokes
-            if (drawingNow) {
-                setStatus('Drawing ✏️', 'drawing');
-                if (lastX !== null && lastY !== null) {
-                    drawCtx.save();
-                    drawCtx.strokeStyle = currentColor;
-                    drawCtx.lineWidth = currentBrushSize;
-                    drawCtx.lineCap = 'round';
-                    drawCtx.lineJoin = 'round';
-                    drawCtx.shadowColor = currentColor;
-                    drawCtx.shadowBlur = 6;
-                    drawCtx.beginPath();
-                    drawCtx.moveTo(lastX, lastY);
-                    drawCtx.lineTo(cursor.x, cursor.y);
-                    drawCtx.stroke();
-                    drawCtx.restore();
+                const multi = (results && results.multiHandLandmarks) ? results.multiHandLandmarks : [];
+                let leftHand = null;
+                let rightHand = null;
+
+                for (let i = 0; i < multi.length; i++) {
+                    const lm = multi[i];
+                    const mirroredX = 1 - lm[9].x;
+                    if (mirroredX < 0.5 && !leftHand) leftHand = lm;
+                    else if (mirroredX >= 0.5 && !rightHand) rightHand = lm;
+                    else if (!leftHand) leftHand = lm;
+                    else if (!rightHand) rightHand = lm;
                 }
-                lastX = cursor.x;
-                lastY = cursor.y;
-                isDrawing = true;
-            } else {
-                setStatus('Hovering', 'hover');
-                lastX = null;
-                lastY = null;
-                isDrawing = false;
+
+                let maxPinch = 0;
+
+                if (rightHand) {
+                    const rPinch = computePinchStrength(rightHand);
+                    maxPinch = Math.max(maxPinch, rPinch);
+                    if (state.previewVisible) drawSkeleton(rightHand, '#f59e0b', rPinch);
+                    const mirroredX = 1 - rightHand[9].x;
+                    state.targetRotDeg = clamp(((mirroredX - 0.5) / 0.36) * 85, -85, 85);
+                }
+
+                if (leftHand) {
+                    const lPinch = computePinchStrength(leftHand);
+                    if (lPinch > 0.65) {
+                        maxPinch = Math.max(maxPinch, lPinch);
+                    }
+                    if (state.previewVisible) drawSkeleton(leftHand, '#22d3ee', lPinch);
+                    // High-sensitivity vertical tracking for narrow FOVs
+                    state.targetHeight = clamp((0.78 - leftHand[9].y) / 0.52, 0, 1);
+                    // Left hand pinch/open controls forward/backward reach
+                    state.targetReach = computeLeftHandReach(leftHand);
+                }
+
+                if (leftHand || rightHand) {
+                    state.targetPinch = maxPinch > 0.65 ? 1 : 0;
+                    syncSlidersFromTarget();
+                    if (leftHand && rightHand) setStatus('Dual Hands Tracking', 'active');
+                    else if (rightHand) setStatus('Right Hand Rotating', 'active');
+                    else setStatus('Left Hand Height & Reach', 'active');
+                } else {
+                    setStatus('Camera Tracking (No Hands)', 'warn');
+                }
             }
-        }
 
-        // --- Initialize MediaPipe Hands ---
-        function initMediaPipe() {
-            if (hands) return;
-            hands = new Hands({
-                locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
-            });
-            hands.setOptions({
-                maxNumHands: 1,
-                modelComplexity: 1,
-                minDetectionConfidence: 0.65,
-                minTrackingConfidence: 0.65
-            });
-            hands.onResults(onHandResults);
-        }
+            async function startCamera() {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    showNotice('Webcam is unavailable in this environment. Use the Manual Test Controls or keyboard (WASD / Q / E / Space) to move the 3D arm!');
+                    setStatus('3D Manual Mode', 'warn');
+                    return;
+                }
+                if (typeof window.Hands === 'undefined') {
+                    showNotice('MediaPipe Hands is blocked or offline. You can still control the 3D arm with the Manual Test Controls!');
+                    setStatus('3D Manual Mode', 'warn');
+                    return;
+                }
 
-        // --- Real-Time Processing Loop ---
-        async function processVideoFrame() {
-            if (!isRunning) return;
-
-            if (videoEl.readyState >= 2 && !isSendingFrame && hands) {
-                isSendingFrame = true;
+                setStatus('Starting Camera...', 'warn');
                 try {
-                    await hands.send({ image: videoEl });
+                    if (!handsInstance) {
+                        handsInstance = new window.Hands({
+                            locateFile: function (file) {
+                                return 'https://cdn.jsdelivr.net/npm/@mediapipe/hands/' + file;
+                            }
+                        });
+                        handsInstance.setOptions({
+                            maxNumHands: 2,
+                            modelComplexity: 1,
+                            minDetectionConfidence: 0.6,
+                            minTrackingConfidence: 0.6
+                        });
+                        handsInstance.onResults(onHandResults);
+                    }
+
+                    mediaStream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+                        audio: false
+                    });
+                    videoEl.srcObject = mediaStream;
+                    await videoEl.play();
+
+                    pipPlaceholder.classList.add('hidden');
+                    state.cameraActive = true;
+                    toggleCameraBtn.textContent = 'Stop Camera';
+                    toggleCameraBtn.classList.remove('bg-cyan-500', 'hover:bg-cyan-400', 'text-slate-950');
+                    toggleCameraBtn.classList.add('bg-rose-500', 'hover:bg-rose-400', 'text-white');
+                    setStatus('Camera Tracking (No Hands)', 'warn');
+                    resizeCanvases();
+
+                    const sendFrame = async function () {
+                        if (!state.cameraActive) return;
+                        if (videoEl.readyState >= 2 && !isSendingFrame && handsInstance) {
+                            isSendingFrame = true;
+                            try {
+                                await handsInstance.send({ image: videoEl });
+                            } catch (e) {
+                                console.warn('Hand frame warning:', e);
+                            } finally {
+                                isSendingFrame = false;
+                            }
+                        }
+                        requestAnimationFrame(sendFrame);
+                    };
+                    requestAnimationFrame(sendFrame);
                 } catch (err) {
-                    console.error('MediaPipe frame error:', err);
-                } finally {
-                    isSendingFrame = false;
+                    console.warn('Camera permission/init error:', err);
+                    showNotice('Camera access was blocked or not found. Use the Manual Test Controls on screen to move and pinch the 3D arm!');
+                    setStatus('3D Manual Mode', 'warn');
                 }
             }
-            animationFrameId = requestAnimationFrame(processVideoFrame);
-        }
 
-        // --- Camera Start / Stop ---
-        async function startCamera() {
-            clearError();
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                showError('Your browser does not support webcam access (getUserMedia). Please try Chrome, Edge, or Safari.');
-                return;
-            }
-
-            setStatus('Starting Camera...', 'warn');
-            try {
-                initMediaPipe();
-                mediaStream = await navigator.mediaDevices.getUserMedia({
-                    video: {
-                        facingMode: 'user',
-                        width: { ideal: 1280 },
-                        height: { ideal: 720 }
-                    },
-                    audio: false
-                });
-
-                videoEl.srcObject = mediaStream;
-                await videoEl.play();
-
-                resizeCanvases();
-                isRunning = true;
-                startOverlay.classList.add('opacity-0', 'pointer-events-none');
-                hintPill.classList.remove('hidden');
-                toggleCameraLabel.textContent = 'Stop Camera';
-                toggleCameraBtn.classList.remove('bg-cyan-500', 'hover:bg-cyan-400', 'text-slate-950');
-                toggleCameraBtn.classList.add('bg-rose-500', 'hover:bg-rose-400', 'text-white');
-                setStatus('No Hand Detected', 'warn');
-
-                processVideoFrame();
-            } catch (err) {
-                console.error('Camera access error:', err);
-                let msg = 'Could not access your camera. Please ensure no other app is using it and try again.';
-                if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-                    msg = 'Camera permission was denied. Please allow camera access in your browser address bar and click Start Camera again.';
-                } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
-                    msg = 'No front-facing camera was found on this device.';
+            function stopCamera() {
+                state.cameraActive = false;
+                if (mediaStream) {
+                    mediaStream.getTracks().forEach(function (t) { t.stop(); });
+                    mediaStream = null;
                 }
-                showError(msg);
+                videoEl.srcObject = null;
+                skeletonCtx.clearRect(0, 0, skeletonCanvas.width, skeletonCanvas.height);
+                pipPlaceholder.classList.remove('hidden');
+
+                toggleCameraBtn.textContent = 'Start Camera';
+                toggleCameraBtn.classList.remove('bg-rose-500', 'hover:bg-rose-400', 'text-white');
+                toggleCameraBtn.classList.add('bg-cyan-500', 'hover:bg-cyan-400', 'text-slate-950');
+                setStatus('3D Ready', 'idle');
             }
-        }
 
-        function stopCamera() {
-            isRunning = false;
-            if (animationFrameId) {
-                cancelAnimationFrame(animationFrameId);
-                animationFrameId = null;
+            // --- UI & Controls ---
+            function setPreviewVisible(visible) {
+                state.previewVisible = visible;
+                if (visible) {
+                    pipCard.classList.remove('opacity-0', 'scale-90', 'pointer-events-none');
+                    togglePreviewBtn.textContent = 'Hide Preview';
+                } else {
+                    pipCard.classList.add('opacity-0', 'scale-90', 'pointer-events-none');
+                    togglePreviewBtn.textContent = 'Show Preview';
+                    skeletonCtx.clearRect(0, 0, skeletonCanvas.width, skeletonCanvas.height);
+                }
             }
-            if (mediaStream) {
-                mediaStream.getTracks().forEach(track => track.stop());
-                mediaStream = null;
+
+            function syncSlidersFromTarget() {
+                const r = Math.round(state.targetRotDeg);
+                const h = Math.round(state.targetHeight * 100);
+                const reach = Math.round(state.targetReach * 100);
+                const p = Math.round(state.targetPinch * 100);
+
+                sliderRot.value = String(r);
+                sliderHeight.value = String(h);
+                sliderReach.value = String(reach);
+                sliderPinch.value = String(p);
+
+                sliderRotVal.textContent = (r > 0 ? '+' : '') + r + '°';
+                sliderHeightVal.textContent = h + '%';
+                sliderReachVal.textContent = reach + '%';
             }
-            videoEl.srcObject = null;
-            skeletonCtx.clearRect(0, 0, skeletonCanvas.width, skeletonCanvas.height);
 
-            lastX = null;
-            lastY = null;
-            isDrawing = false;
+            function resetCube() {
+                state.cubeAttached = false;
+                state.cubeX = 0.75;
+                state.cubeY = CUBE_SIZE * 0.5;
+                state.cubeZ = 1.35;
+            }
 
-            startOverlay.classList.remove('opacity-0', 'pointer-events-none');
-            hintPill.classList.add('hidden');
-            toggleCameraLabel.textContent = 'Start Camera';
-            toggleCameraBtn.classList.remove('bg-rose-500', 'hover:bg-rose-400', 'text-white');
-            toggleCameraBtn.classList.add('bg-cyan-500', 'hover:bg-cyan-400', 'text-slate-950');
-            setStatus('Camera Off', 'idle');
-        }
+            function resetArm() {
+                state.targetRotDeg = 0;
+                state.targetHeight = 0.5;
+                state.targetReach = 0.5;
+                state.targetPinch = 0;
+                resetCube();
+                if (orbitControls) {
+                    threeCamera.position.set(4.6, 3.6, 5.2);
+                    orbitControls.target.set(0, 1.35, 0.4);
+                    orbitControls.update();
+                } else {
+                    fbYaw = 0.72;
+                    fbPitch = 0.42;
+                    fbDist = 7.8;
+                }
+                syncSlidersFromTarget();
+            }
 
-        // --- Event Listeners ---
-        startBtnOverlay.addEventListener('click', startCamera);
-        toggleCameraBtn.addEventListener('click', () => {
-            if (isRunning) stopCamera();
-            else startCamera();
-        });
+            function applyKeyboardInputs(dt) {
+                const rotSpeed = 95 * dt;
+                const moveSpeed = 0.85 * dt;
+                let changed = false;
 
-        clearBtn.addEventListener('click', clearDrawingCanvas);
+                if (heldKeys.has('ArrowLeft') || heldKeys.has('KeyA')) {
+                    state.targetRotDeg = clamp(state.targetRotDeg - rotSpeed, -85, 85);
+                    changed = true;
+                }
+                if (heldKeys.has('ArrowRight') || heldKeys.has('KeyD')) {
+                    state.targetRotDeg = clamp(state.targetRotDeg + rotSpeed, -85, 85);
+                    changed = true;
+                }
+                if (heldKeys.has('ArrowUp') || heldKeys.has('KeyW')) {
+                    state.targetHeight = clamp(state.targetHeight + moveSpeed, 0, 1);
+                    changed = true;
+                }
+                if (heldKeys.has('ArrowDown') || heldKeys.has('KeyS')) {
+                    state.targetHeight = clamp(state.targetHeight - moveSpeed, 0, 1);
+                    changed = true;
+                }
+                if (heldKeys.has('KeyE')) {
+                    state.targetReach = clamp(state.targetReach + moveSpeed, 0, 1);
+                    changed = true;
+                }
+                if (heldKeys.has('KeyQ')) {
+                    state.targetReach = clamp(state.targetReach - moveSpeed, 0, 1);
+                    changed = true;
+                }
+                if (changed) {
+                    syncSlidersFromTarget();
+                }
+            }
 
-        colorSwatches.forEach(swatch => {
-            swatch.addEventListener('click', () => {
-                currentColor = swatch.dataset.color;
-                colorSwatches.forEach(s => {
-                    s.classList.remove('ring-2', 'ring-white', 'ring-offset-2', 'ring-offset-slate-900', 'opacity-100');
-                    s.classList.add('opacity-80');
-                });
-                swatch.classList.remove('opacity-80');
-                swatch.classList.add('ring-2', 'ring-white', 'ring-offset-2', 'ring-offset-slate-900', 'opacity-100');
+            function renderSimulation(dt) {
+                applyKeyboardInputs(dt);
+
+                const smooth = 1 - Math.exp(-12 * dt);
+                state.rotDeg = lerp(state.rotDeg, state.targetRotDeg, smooth);
+                state.height = lerp(state.height, state.targetHeight, smooth);
+                state.reach = lerp(state.reach, state.targetReach, smooth);
+                state.pinch = lerp(state.pinch, state.targetPinch, 1 - Math.exp(-16 * dt));
+
+                updateArmAndPayload(dt);
+
+                const degRounded = Math.round(state.rotDeg);
+                const hPct = Math.round(state.height * 100);
+                const rPct = Math.round(state.reach * 100);
+                const pPct = Math.round(state.pinch * 100);
+
+                telemetryRot.textContent = (degRounded > 0 ? '+' : '') + degRounded + '°';
+                barRot.style.width = clamp(((state.rotDeg + 85) / 170) * 100, 0, 100) + '%';
+
+                telemetryHeight.textContent = hPct + '%';
+                barHeight.style.width = hPct + '%';
+
+                telemetryReach.textContent = rPct + '%';
+                barReach.style.width = rPct + '%';
+
+                telemetryPinch.textContent = pPct > 55 ? 'PINCHED (' + pPct + '%)' : 'OPEN (' + pPct + '%)';
+                barPinch.style.width = pPct + '%';
+            }
+
+            let lastTime = performance.now();
+            function animationTick(now) {
+                try {
+                    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+                    lastTime = now;
+                    renderSimulation(dt);
+                } catch (err) {
+                    console.warn('Render error:', err);
+                }
+                loopHandle = requestAnimationFrame(animationTick);
+            }
+
+            function resizeCanvases() {
+                try {
+                    const w = Math.max(1, threeStage.clientWidth);
+                    const h = Math.max(1, threeStage.clientHeight);
+                    if (!state.useFallback2D && renderer && threeCamera) {
+                        threeCamera.aspect = w / h;
+                        threeCamera.updateProjectionMatrix();
+                        renderer.setSize(w, h);
+                    }
+                    if (state.useFallback2D) {
+                        fallbackCanvas.width = w;
+                        fallbackCanvas.height = h;
+                    }
+                    const pipRect = pipCard.getBoundingClientRect();
+                    if (pipRect.width > 0 && pipRect.height > 0) {
+                        skeletonCanvas.width = Math.floor(pipRect.width);
+                        skeletonCanvas.height = Math.floor(pipRect.height);
+                    }
+                } catch (err) {
+                    console.warn('Resize warning:', err);
+                }
+            }
+
+            // --- Wire Events ---
+            toggleCameraBtn.addEventListener('click', function () {
+                if (state.cameraActive) stopCamera();
+                else startCamera();
             });
-        });
+            togglePreviewBtn.addEventListener('click', function () {
+                setPreviewVisible(!state.previewVisible);
+            });
+            pipHideBtn.addEventListener('click', function () {
+                setPreviewVisible(false);
+            });
+            dismissNoticeBtn.addEventListener('click', function () {
+                noticeBanner.classList.add('hidden');
+            });
 
-        brushSizeInput.addEventListener('input', (e) => {
-            currentBrushSize = parseInt(e.target.value, 10);
-            brushSizeVal.textContent = currentBrushSize;
-        });
+            resetArmBtn.addEventListener('click', resetArm);
+            resetCubeBtn.addEventListener('click', resetCube);
+            togglePinchBtn.addEventListener('click', function () {
+                state.targetPinch = state.targetPinch > 0.5 ? 0 : 1;
+                syncSlidersFromTarget();
+            });
 
-        drawModeSelect.addEventListener('change', (e) => {
-            drawMode = e.target.value;
-            lastX = null;
-            lastY = null;
-            updateHintText();
-        });
+            sliderRot.addEventListener('input', function (e) {
+                state.targetRotDeg = parseFloat(e.target.value);
+                syncSlidersFromTarget();
+            });
+            sliderHeight.addEventListener('input', function (e) {
+                state.targetHeight = parseFloat(e.target.value) / 100;
+                syncSlidersFromTarget();
+            });
+            sliderReach.addEventListener('input', function (e) {
+                state.targetReach = parseFloat(e.target.value) / 100;
+                syncSlidersFromTarget();
+            });
+            sliderPinch.addEventListener('input', function (e) {
+                state.targetPinch = parseFloat(e.target.value) / 100;
+                syncSlidersFromTarget();
+            });
 
-        showSkeletonCheckbox.addEventListener('change', (e) => {
-            showSkeleton = e.target.checked;
-        });
+            window.addEventListener('keydown', function (e) {
+                if (e.code === 'Space') {
+                    e.preventDefault();
+                    state.targetPinch = state.targetPinch > 0.5 ? 0 : 1;
+                    syncSlidersFromTarget();
+                    return;
+                }
+                if (e.code === 'KeyR') {
+                    resetArm();
+                    return;
+                }
+                heldKeys.add(e.code);
+            });
+            window.addEventListener('keyup', function (e) {
+                heldKeys.delete(e.code);
+            });
+            window.addEventListener('resize', resizeCanvases);
 
-        // Keyboard shortcut: 'C' to clear canvas
-        window.addEventListener('keydown', (e) => {
-            if (e.key === 'c' || e.key === 'C') {
-                clearDrawingCanvas();
-            }
-        });
-
-        // Keep canvases aligned on window resize
-        window.addEventListener('resize', resizeCanvases);
-        window.addEventListener('load', () => {
+            // Boot immediately so the 3D arm, floor grid, and cube are visible right away
+            initThreeScene();
             resizeCanvases();
-            updateHintText();
-        });
+            syncSlidersFromTarget();
+            loopHandle = requestAnimationFrame(animationTick);
+        })();
     </script>
 </body>
 </html>
