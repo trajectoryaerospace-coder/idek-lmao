@@ -105,7 +105,7 @@
                         360° • 2 JOINTS + PINCH
                     </span>
                 </div>
-                <p class="text-[10px] sm:text-[11px] text-stone-600 hidden sm:block">Left X: Reach (1.5x) • Left Y: Height • Right Y: 360° Base • Right Pinch: Grip</p>
+                <p class="text-[10px] sm:text-[11px] text-stone-600 hidden sm:block">Left Pinch: Reach (1.5x) • Left Y: Height • Right Y: 360° Base • Right Pinch: Grip</p>
             </div>
 
             <div class="draft-panel px-3 py-1.5 rounded-lg flex items-center gap-2">
@@ -223,7 +223,7 @@
 
                     <div>
                         <div class="flex justify-between text-stone-800 font-medium mb-0.5">
-                            <span>Arm Reach (Left X 1.5x)</span>
+                            <span>Arm Reach (Left Pinch 1.5x)</span>
                             <span id="sliderReachVal" class="font-mono-tech font-bold text-stone-900">50%</span>
                         </div>
                         <input id="sliderReach" type="range" min="0" max="100" value="50" class="w-full">
@@ -985,11 +985,10 @@
                 return clamp((0.105 - dist) / 0.055, 0, 1);
             }
 
-            // Left hand right/left movement drives forward/backward reach with 1.5x sensitivity
-            function computeLeftHandHorizontalReach(landmarks) {
-                const mirroredX = 1 - landmarks[9].x;
-                const rawNorm = clamp((mirroredX - 0.15) / 0.7, 0, 1);
-                return clamp((rawNorm - 0.5) * 1.5 + 0.5, 0, 1);
+            // Left hand index & thumb closeness drives forward/backward reach (closer = forward, farther = back)
+            function computeLeftHandPinchReach(landmarks) {
+                const pinchCloseness = computePinchStrength(landmarks);
+                return clamp((pinchCloseness - 0.5) * 1.5 + 0.5, 0, 1);
             }
 
             function drawSkeleton(landmarks, color, pinchVal) {
@@ -1058,12 +1057,13 @@
                     state.targetPinch = rPinch > 0.65 ? 1 : 0;
                 }
 
-                // Left hand: moving up/down controls height (1.5x); moving right/left controls reach (1.5x)
+                // Left hand: moving up/down controls height (1.5x); left index & thumb closeness controls reach (1.5x)
                 if (leftHand) {
-                    if (state.previewVisible) drawSkeleton(leftHand, '#0f766e', 0);
+                    const lReachPinch = computePinchStrength(leftHand);
+                    if (state.previewVisible) drawSkeleton(leftHand, '#0f766e', lReachPinch);
                     const rawHeight = clamp((0.82 - leftHand[9].y) / 0.62, 0, 1);
                     state.targetHeight = clamp((rawHeight - 0.5) * 1.5 + 0.5, 0, 1);
-                    state.targetReach = computeLeftHandHorizontalReach(leftHand);
+                    state.targetReach = computeLeftHandPinchReach(leftHand);
                 }
 
                 if (leftHand || rightHand) {
@@ -1399,3 +1399,4 @@
     </script>
 </body>
 </html>
+```[cite: 1]
