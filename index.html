@@ -982,7 +982,7 @@
                 const thumb = landmarks[4];
                 const index = landmarks[8];
                 const dist = Math.hypot(thumb.x - index.x, thumb.y - index.y);
-                return clamp((0.105 - dist) / 0.055, 0, 1);
+                return clamp((0.1785 - dist) / 0.0935, 0, 1);
             }
 
             // Left hand index & thumb closeness drives forward/backward reach (closer = forward, farther = back)
