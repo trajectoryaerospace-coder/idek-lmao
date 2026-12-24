@@ -37,29 +37,6 @@
         .mirrored {
             transform: scaleX(-1);
         }
-        input[type="range"] {
-            -webkit-appearance: none;
-            appearance: none;
-            background: #d6d3cd;
-            height: 6px;
-            border-radius: 2px;
-            border: 1px solid #1c1917;
-            outline: none;
-        }
-        input[type="range"]::-webkit-slider-thumb {
-            -webkit-appearance: none;
-            appearance: none;
-            width: 14px;
-            height: 14px;
-            border-radius: 2px;
-            background: #1c1917;
-            border: 1px solid #fafaf9;
-            cursor: pointer;
-            transition: background-color 0.12s ease;
-        }
-        input[type="range"]::-webkit-slider-thumb:hover {
-            background: #b45309;
-        }
         #threeStage canvas, #fallbackCanvas {
             display: block;
             width: 100% !important;
@@ -78,7 +55,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
             </svg>
             <span class="text-[10px] font-semibold text-stone-800">2-Hand Skeleton Preview</span>
-            <span class="text-[9px] text-stone-600 mt-0.5">Camera off • Sliders active</span>
+            <span class="text-[9px] text-stone-600 mt-0.5">Camera off</span>
         </div>
         <div class="absolute top-1.5 left-1.5 right-1.5 z-20 flex items-center justify-between">
             <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#fcfaf5]/95 text-[9px] font-mono-tech font-bold text-stone-900 border border-stone-900">
@@ -91,32 +68,8 @@
         </div>
     </div>
 
-    <!-- Top Header Bar -->
-    <header class="w-full max-w-7xl mx-auto px-3 sm:px-6 pt-2.5 pb-1.5 flex items-center justify-between z-20">
-        <div class="w-44 sm:w-60 shrink-0"></div>
-
-        <div class="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
-            <div class="text-right">
-                <div class="flex items-center justify-end gap-2">
-                    <h1 class="text-sm sm:text-lg font-extrabold tracking-tight text-stone-900">
-                        RoboArm 3D
-                    </h1>
-                    <span id="engineBadge" class="hidden md:inline-block text-[10px] font-mono-tech uppercase tracking-wider px-2 py-0.5 rounded bg-[#ebe6dc] border border-stone-900 text-stone-800">
-                        360° • 2 JOINTS + PINCH
-                    </span>
-                </div>
-                <p class="text-[10px] sm:text-[11px] text-stone-600 hidden sm:block">Left Pinch: Reach (1.5x) • Left Y: Height • Right Y: 360° Base • Right Pinch: Grip • Both Fists: Lock</p>
-            </div>
-
-            <div class="draft-panel px-3 py-1.5 rounded-lg flex items-center gap-2">
-                <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-700 transition-colors"></span>
-                <span id="statusText" class="text-xs font-mono-tech font-semibold text-stone-900">READY</span>
-            </div>
-        </div>
-    </header>
-
     <!-- Non-blocking Notice Banner -->
-    <div id="noticeBanner" class="hidden w-full max-w-3xl mx-auto px-3 z-30 mb-1">
+    <div id="noticeBanner" class="hidden w-full max-w-3xl mx-auto px-3 z-30 mt-2">
         <div class="rounded-lg bg-amber-100 border-[1.5px] border-stone-900 px-3.5 py-1.5 flex items-center justify-between gap-2 text-xs text-stone-900 shadow-[2px_2px_0px_#1c1917]">
             <span id="noticeText"></span>
             <button id="dismissNoticeBtn" class="text-stone-900 hover:text-amber-800 font-bold px-1.5 cursor-pointer">&times;</button>
@@ -124,7 +77,7 @@
     </div>
 
     <!-- Main Center 3D Simulation Stage -->
-    <main class="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-1 relative flex items-center justify-center min-h-0">
+    <main class="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 pt-3 pb-1 relative flex items-center justify-center min-h-0">
         <div id="simContainer" class="relative w-full h-full rounded-xl overflow-hidden draft-panel">
             <div id="threeStage" class="w-full h-full"></div>
             <canvas id="fallbackCanvas" class="hidden w-full h-full"></canvas>
@@ -189,63 +142,12 @@
                     Drag: Orbit 3D • Scroll: Zoom • Space: Pinch
                 </span>
             </div>
-
-            <!-- Always-Accessible Manual Test Controls Panel -->
-            <div id="manualControlsPanel" class="absolute bottom-3 left-3 right-3 sm:left-auto sm:right-3 sm:bottom-3 z-20 sm:w-80 draft-panel rounded-xl p-3">
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-[10px] font-mono-tech uppercase tracking-wider text-stone-900 font-bold">Manual Controls (360°)</span>
-                    <div class="flex items-center gap-1.5">
-                        <button id="resetCubeBtn" class="px-2 py-0.5 rounded bg-[#ebe6dc] hover:bg-stone-300 border border-stone-900 text-[10px] font-mono-tech font-semibold text-stone-900 cursor-pointer" title="Reset Cube Position">
-                            Reset Cube
-                        </button>
-                        <button id="resetArmBtn" class="px-2 py-0.5 rounded bg-[#ebe6dc] hover:bg-stone-300 border border-stone-900 text-[10px] font-mono-tech font-semibold text-stone-900 cursor-pointer" title="Reset Arm & Camera">
-                            Reset Arm
-                        </button>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-2 sm:grid-cols-1 gap-2 text-[11px]">
-                    <div>
-                        <div class="flex justify-between text-stone-800 font-medium mb-0.5">
-                            <span>360° Base Rotation</span>
-                            <span id="sliderRotVal" class="font-mono-tech font-bold text-stone-900">0° (000°)</span>
-                        </div>
-                        <input id="sliderRot" type="range" min="-180" max="180" value="0" class="w-full">
-                    </div>
-
-                    <div>
-                        <div class="flex justify-between text-stone-800 font-medium mb-0.5">
-                            <span>Arm Height (Left Y)</span>
-                            <span id="sliderHeightVal" class="font-mono-tech font-bold text-stone-900">50%</span>
-                        </div>
-                        <input id="sliderHeight" type="range" min="0" max="100" value="50" class="w-full">
-                    </div>
-
-                    <div>
-                        <div class="flex justify-between text-stone-800 font-medium mb-0.5">
-                            <span>Arm Reach (Left Pinch 1.5x)</span>
-                            <span id="sliderReachVal" class="font-mono-tech font-bold text-stone-900">50%</span>
-                        </div>
-                        <input id="sliderReach" type="range" min="0" max="100" value="50" class="w-full">
-                    </div>
-
-                    <div>
-                        <div class="flex justify-between items-center text-stone-800 font-medium mb-0.5">
-                            <span>Pincher Grip (Right Pinch)</span>
-                            <button id="togglePinchBtn" class="px-1.5 py-0.5 rounded bg-amber-200 hover:bg-amber-300 border border-stone-900 text-[10px] font-mono-tech font-bold text-stone-900 cursor-pointer">
-                                Toggle Pinch
-                            </button>
-                        </div>
-                        <input id="sliderPinch" type="range" min="0" max="100" value="0" class="w-full">
-                    </div>
-                </div>
-            </div>
         </div>
     </main>
 
-    <!-- Bottom Action & Readout Bar -->
+    <!-- Bottom Action Bar -->
     <footer class="w-full max-w-7xl mx-auto px-3 sm:px-6 pt-1 pb-2.5 z-30">
-        <div class="draft-panel rounded-xl p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2.5">
+        <div class="draft-panel rounded-xl p-2.5 sm:p-3 flex items-center justify-between gap-2.5">
             <div class="flex items-center gap-2">
                 <button id="toggleCameraBtn" class="px-3.5 py-2 rounded-lg bg-stone-900 hover:bg-stone-800 text-[#fcfaf5] font-mono-tech font-bold text-xs sm:text-sm border border-stone-900 transition-colors cursor-pointer">
                     Start Camera
@@ -253,49 +155,6 @@
                 <button id="togglePreviewBtn" class="px-3 py-2 rounded-lg bg-[#ebe6dc] hover:bg-stone-300 border border-stone-900 text-stone-900 font-mono-tech font-semibold text-xs sm:text-sm transition-colors cursor-pointer">
                     Hide Preview
                 </button>
-            </div>
-
-            <!-- Live Readouts -->
-            <div class="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-2 max-w-3xl">
-                <div class="bg-[#ebe6dc] border border-stone-800 rounded-lg px-2.5 py-1.5">
-                    <div class="flex justify-between items-baseline">
-                        <span class="text-[10px] font-mono-tech text-stone-600 uppercase">Base (360°)</span>
-                        <span id="telemetryRot" class="text-xs font-mono-tech font-bold text-stone-900">0° / 0°</span>
-                    </div>
-                    <div class="w-full h-1.5 bg-stone-300 rounded-sm mt-1 overflow-hidden">
-                        <div id="barRot" class="h-full bg-stone-900 transition-all duration-75" style="width: 50%;"></div>
-                    </div>
-                </div>
-
-                <div class="bg-[#ebe6dc] border border-stone-800 rounded-lg px-2.5 py-1.5">
-                    <div class="flex justify-between items-baseline">
-                        <span class="text-[10px] font-mono-tech text-stone-600 uppercase">Height</span>
-                        <span id="telemetryHeight" class="text-xs font-mono-tech font-bold text-stone-900">50%</span>
-                    </div>
-                    <div class="w-full h-1.5 bg-stone-300 rounded-sm mt-1 overflow-hidden">
-                        <div id="barHeight" class="h-full bg-teal-700 transition-all duration-75" style="width: 50%;"></div>
-                    </div>
-                </div>
-
-                <div class="bg-[#ebe6dc] border border-stone-800 rounded-lg px-2.5 py-1.5">
-                    <div class="flex justify-between items-baseline">
-                        <span class="text-[10px] font-mono-tech text-stone-600 uppercase">Reach</span>
-                        <span id="telemetryReach" class="text-xs font-mono-tech font-bold text-stone-900">50%</span>
-                    </div>
-                    <div class="w-full h-1.5 bg-stone-300 rounded-sm mt-1 overflow-hidden">
-                        <div id="barReach" class="h-full bg-blue-800 transition-all duration-75" style="width: 50%;"></div>
-                    </div>
-                </div>
-
-                <div class="bg-[#ebe6dc] border border-stone-800 rounded-lg px-2.5 py-1.5">
-                    <div class="flex justify-between items-baseline">
-                        <span class="text-[10px] font-mono-tech text-stone-600 uppercase">Pincher</span>
-                        <span id="telemetryPinch" class="text-xs font-mono-tech font-bold text-amber-800">OPEN (0%)</span>
-                    </div>
-                    <div class="w-full h-1.5 bg-stone-300 rounded-sm mt-1 overflow-hidden">
-                        <div id="barPinch" class="h-full bg-amber-700 transition-all duration-75" style="width: 0%;"></div>
-                    </div>
-                </div>
             </div>
         </div>
     </footer>
@@ -321,25 +180,10 @@
             const noticeText = document.getElementById('noticeText');
             const dismissNoticeBtn = document.getElementById('dismissNoticeBtn');
 
-            const statusDot = document.getElementById('statusDot');
-            const statusText = document.getElementById('statusText');
-            const engineBadge = document.getElementById('engineBadge');
             const stageHintText = document.getElementById('stageHintText');
 
             const toggleCameraBtn = document.getElementById('toggleCameraBtn');
             const togglePreviewBtn = document.getElementById('togglePreviewBtn');
-            const resetArmBtn = document.getElementById('resetArmBtn');
-            const resetCubeBtn = document.getElementById('resetCubeBtn');
-            const togglePinchBtn = document.getElementById('togglePinchBtn');
-
-            const sliderRot = document.getElementById('sliderRot');
-            const sliderHeight = document.getElementById('sliderHeight');
-            const sliderReach = document.getElementById('sliderReach');
-            const sliderPinch = document.getElementById('sliderPinch');
-
-            const sliderRotVal = document.getElementById('sliderRotVal');
-            const sliderHeightVal = document.getElementById('sliderHeightVal');
-            const sliderReachVal = document.getElementById('sliderReachVal');
 
             const dialBaseArc = document.getElementById('dialBaseArc');
             const dialBaseNeedle = document.getElementById('dialBaseNeedle');
@@ -356,16 +200,6 @@
             const dialGripArc = document.getElementById('dialGripArc');
             const dialGripNeedle = document.getElementById('dialGripNeedle');
             const dialGripVal = document.getElementById('dialGripVal');
-
-            const telemetryRot = document.getElementById('telemetryRot');
-            const telemetryHeight = document.getElementById('telemetryHeight');
-            const telemetryReach = document.getElementById('telemetryReach');
-            const telemetryPinch = document.getElementById('telemetryPinch');
-
-            const barRot = document.getElementById('barRot');
-            const barHeight = document.getElementById('barHeight');
-            const barReach = document.getElementById('barReach');
-            const barPinch = document.getElementById('barPinch');
 
             const payloadDot = document.getElementById('payloadDot');
             const payloadLabel = document.getElementById('payloadLabel');
@@ -384,6 +218,7 @@
             const FOREARM_LEN = 1.45;
             const CUBE_SIZE = 0.64;
             const DIAL_CIRCUMFERENCE = 2 * Math.PI * 18; // ~113.097
+            const TRIPLE_PINCH_WINDOW_MS = 1300;
 
             // --- Simulation State ---
             // rotDeg is continuous in [-180, 180] for full 360-degree rotation
@@ -402,6 +237,11 @@
                 previewVisible: true,
                 useFallback2D: false,
                 handsLocked: false,
+
+                botActive: true,
+                hadBothHandsInFrame: false,
+                rightPinchWasActive: false,
+                rightPinchTimestamps: [],
 
                 cubeAttached: false,
                 cubeX: 0.75,
@@ -467,21 +307,15 @@
                 noticeBanner.classList.remove('hidden');
             }
 
-            function setStatus(text, tone) {
-                statusText.textContent = text;
-                statusDot.className = 'w-2.5 h-2.5 rounded-full transition-colors ';
+            function setPipDotTone(tone) {
                 pipDot.className = 'w-1.5 h-1.5 rounded-full ';
                 if (tone === 'active') {
-                    statusDot.className += 'bg-amber-600';
                     pipDot.className += 'bg-emerald-700';
                 } else if (tone === 'warn') {
-                    statusDot.className += 'bg-amber-500';
                     pipDot.className += 'bg-amber-600';
                 } else if (tone === 'error') {
-                    statusDot.className += 'bg-red-700';
                     pipDot.className += 'bg-red-700';
                 } else {
-                    statusDot.className += 'bg-emerald-700';
                     pipDot.className += 'bg-stone-500';
                 }
             }
@@ -759,7 +593,6 @@
                     state.useFallback2D = false;
                     threeStage.classList.remove('hidden');
                     fallbackCanvas.classList.add('hidden');
-                    engineBadge.textContent = '360° • 2 JOINTS + PINCH';
                 } catch (err) {
                     console.warn('Three.js unavailable, using 3D-projected Canvas fallback:', err);
                     enableFallback2D();
@@ -794,7 +627,6 @@
                 state.useFallback2D = true;
                 threeStage.classList.add('hidden');
                 fallbackCanvas.classList.remove('hidden');
-                engineBadge.textContent = '360° DRAFT • 2 JOINTS';
                 stageHintText.textContent = 'Drag: Orbit 3D • Scroll: Zoom • Space: Pinch';
                 bindBasicCameraDrag(fallbackCanvas);
                 resizeCanvases();
@@ -1014,6 +846,25 @@
                 return clamp((pinchCloseness - 0.5) * 1.5 + 0.5, 0, 1);
             }
 
+            function recordRightFastPinch(isPinchedNow, nowMs) {
+                if (isPinchedNow && !state.rightPinchWasActive) {
+                    state.rightPinchTimestamps = state.rightPinchTimestamps.filter(function (t) {
+                        return nowMs - t <= TRIPLE_PINCH_WINDOW_MS;
+                    });
+                    state.rightPinchTimestamps.push(nowMs);
+                    if (state.rightPinchTimestamps.length >= 3) {
+                        state.rightPinchTimestamps = [];
+                        state.botActive = true;
+                        // Snap targets to current arm pose so it doesn't jump away on reactivation
+                        state.targetRotDeg = state.rotDeg;
+                        state.targetHeight = state.height;
+                        state.targetReach = state.reach;
+                        state.targetPinch = state.pinch;
+                    }
+                }
+                state.rightPinchWasActive = isPinchedNow;
+            }
+
             function drawSkeleton(landmarks, color, pinchVal) {
                 const w = skeletonCanvas.width;
                 const h = skeletonCanvas.height;
@@ -1070,6 +921,26 @@
                     else if (!rightHand) rightHand = lm;
                 }
 
+                const bothHandsInFrame = Boolean(leftHand && rightHand);
+                if (bothHandsInFrame) {
+                    state.hadBothHandsInFrame = true;
+                } else if (state.hadBothHandsInFrame) {
+                    // Both hands were in frame and just went out of frame -> deactivate bot
+                    state.botActive = false;
+                    state.hadBothHandsInFrame = false;
+                    state.rightPinchTimestamps = [];
+                }
+
+                const nowMs = performance.now();
+                const rPinch = rightHand ? computePinchStrength(rightHand) : 0;
+                const rPinchedNow = Boolean(rightHand && rPinch > 0.65);
+
+                if (!state.botActive && rightHand) {
+                    recordRightFastPinch(rPinchedNow, nowMs);
+                } else {
+                    state.rightPinchWasActive = rPinchedNow;
+                }
+
                 const leftFist = leftHand ? isHandFist(leftHand) : false;
                 const rightFist = rightHand ? isHandFist(rightHand) : false;
 
@@ -1077,30 +948,32 @@
                 if (leftHand && rightHand && leftFist && rightFist) {
                     state.handsLocked = true;
                 } else if (state.handsLocked && leftHand && rightHand && !leftFist && !rightFist) {
-                    // Unlock only when both hands are back in frame and neither is in a fist
                     state.handsLocked = false;
                 }
 
                 if (leftHand && state.previewVisible) {
-                    drawSkeleton(leftHand, state.handsLocked ? '#dc2626' : '#0f766e', computePinchStrength(leftHand));
+                    drawSkeleton(leftHand, (!state.botActive || state.handsLocked) ? '#dc2626' : '#0f766e', computePinchStrength(leftHand));
                 }
                 if (rightHand && state.previewVisible) {
-                    drawSkeleton(rightHand, state.handsLocked ? '#dc2626' : '#b45309', computePinchStrength(rightHand));
+                    drawSkeleton(rightHand, (!state.botActive || state.handsLocked) ? '#dc2626' : '#b45309', rPinch);
                 }
 
-                // While locked, ignore all hand movements and keep the arm frozen
+                if (!state.botActive) {
+                    setPipDotTone('error');
+                    return;
+                }
+
                 if (state.handsLocked) {
-                    setStatus('LOCKED (BOTH FISTS)', 'error');
+                    setPipDotTone('error');
                     return;
                 }
 
                 // Right hand: moving up/down rotates 360° base; pinching ONLY controls jaw grip
                 if (rightHand) {
-                    const rPinch = computePinchStrength(rightHand);
                     const vertNorm = clamp((0.82 - rightHand[9].y) / 0.62, 0, 1);
                     const sensitiveVert = clamp((vertNorm - 0.5) * 1.5 + 0.5, 0, 1);
                     state.targetRotDeg = wrapAngle180((sensitiveVert - 0.5) * 360);
-                    state.targetPinch = rPinch > 0.65 ? 1 : 0;
+                    state.targetPinch = rPinchedNow ? 1 : 0;
                 }
 
                 // Left hand: moving up/down controls height (1.5x); left index & thumb closeness controls reach (1.5x)
@@ -1111,28 +984,23 @@
                 }
 
                 if (leftHand || rightHand) {
-                    syncSlidersFromTarget();
-                    if (leftHand && rightHand) setStatus('DUAL HANDS TRACKING', 'active');
-                    else if (rightHand) setStatus('RIGHT HAND 360° & GRIP', 'active');
-                    else setStatus('LEFT HAND HEIGHT & REACH', 'active');
+                    setPipDotTone('active');
                 } else {
-                    setStatus('CAMERA (NO HANDS)', 'warn');
+                    setPipDotTone('warn');
                 }
             }
 
             async function startCamera() {
                 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                    showNotice('Webcam is unavailable in this environment. Use the Manual Controls or keyboard (WASD / Q / E / Space) to move the 3D arm.');
-                    setStatus('MANUAL MODE', 'warn');
+                    showNotice('Webcam is unavailable in this environment. Use keyboard (WASD / Q / E / Space) to move the 3D arm.');
                     return;
                 }
                 if (typeof window.Hands === 'undefined') {
-                    showNotice('MediaPipe Hands is blocked or offline. You can still control the 3D arm with the Manual Controls.');
-                    setStatus('MANUAL MODE', 'warn');
+                    showNotice('MediaPipe Hands is blocked or offline.');
                     return;
                 }
 
-                setStatus('STARTING CAMERA...', 'warn');
+                setPipDotTone('warn');
                 try {
                     if (!handsInstance) {
                         handsInstance = new window.Hands({
@@ -1158,10 +1026,15 @@
 
                     pipPlaceholder.classList.add('hidden');
                     state.cameraActive = true;
+                    state.botActive = true;
+                    state.hadBothHandsInFrame = false;
+                    state.rightPinchTimestamps = [];
+                    state.rightPinchWasActive = false;
+
                     toggleCameraBtn.textContent = 'Stop Camera';
                     toggleCameraBtn.classList.remove('bg-stone-900', 'hover:bg-stone-800', 'text-[#fcfaf5]');
                     toggleCameraBtn.classList.add('bg-red-800', 'hover:bg-red-700', 'text-white');
-                    setStatus('CAMERA (NO HANDS)', 'warn');
+                    setPipDotTone('warn');
                     resizeCanvases();
 
                     const sendFrame = async function () {
@@ -1181,13 +1054,16 @@
                     requestAnimationFrame(sendFrame);
                 } catch (err) {
                     console.warn('Camera permission/init error:', err);
-                    showNotice('Camera access was blocked or not found. Use the Manual Controls on screen to move and pinch the 3D arm.');
-                    setStatus('MANUAL MODE', 'warn');
+                    showNotice('Camera access was blocked or not found.');
                 }
             }
 
             function stopCamera() {
                 state.cameraActive = false;
+                state.botActive = true;
+                state.hadBothHandsInFrame = false;
+                state.rightPinchTimestamps = [];
+                state.rightPinchWasActive = false;
                 if (mediaStream) {
                     mediaStream.getTracks().forEach(function (t) { t.stop(); });
                     mediaStream = null;
@@ -1199,10 +1075,10 @@
                 toggleCameraBtn.textContent = 'Start Camera';
                 toggleCameraBtn.classList.remove('bg-red-800', 'hover:bg-red-700', 'text-white');
                 toggleCameraBtn.classList.add('bg-stone-900', 'hover:bg-stone-800', 'text-[#fcfaf5]');
-                setStatus('READY', 'idle');
+                setPipDotTone('idle');
             }
 
-            // --- UI, Top-Right Dials & Controls ---
+            // --- UI & Top-Right Dials ---
             function updateTopRightDials(degSigned, deg360, hNorm, rNorm, pNorm) {
                 const baseFrac = deg360 / 360;
                 dialBaseArc.setAttribute('stroke-dashoffset', String(DIAL_CIRCUMFERENCE * (1 - baseFrac)));
@@ -1234,37 +1110,17 @@
                 }
             }
 
-            function syncSlidersFromTarget() {
-                const r = Math.round(wrapAngle180(state.targetRotDeg));
-                const r360 = Math.round(wrapAngle360(r));
-                const h = Math.round(state.targetHeight * 100);
-                const reach = Math.round(state.targetReach * 100);
-                const p = Math.round(state.targetPinch * 100);
-
-                sliderRot.value = String(r);
-                sliderHeight.value = String(h);
-                sliderReach.value = String(reach);
-                sliderPinch.value = String(p);
-
-                sliderRotVal.textContent = (r > 0 ? '+' : '') + r + '° (' + String(r360).padStart(3, '0') + '°)';
-                sliderHeightVal.textContent = h + '%';
-                sliderReachVal.textContent = reach + '%';
-            }
-
-            function resetCube() {
-                state.cubeAttached = false;
-                state.cubeX = 0.75;
-                state.cubeY = CUBE_SIZE * 0.5;
-                state.cubeZ = 1.35;
-            }
-
             function resetArm() {
                 state.handsLocked = false;
+                state.botActive = true;
                 state.targetRotDeg = 0;
                 state.targetHeight = 0.5;
                 state.targetReach = 0.5;
                 state.targetPinch = 0;
-                resetCube();
+                state.cubeAttached = false;
+                state.cubeX = 0.75;
+                state.cubeY = CUBE_SIZE * 0.5;
+                state.cubeZ = 1.35;
                 if (orbitControls) {
                     threeCamera.position.set(4.8, 3.8, 5.4);
                     orbitControls.target.set(0, 1.35, 0.2);
@@ -1274,45 +1130,34 @@
                     fbPitch = 0.42;
                     fbDist = 7.8;
                 }
-                syncSlidersFromTarget();
             }
 
             function applyKeyboardInputs(dt) {
                 const rotSpeed = 140 * dt;
                 const moveSpeed = 1.1 * dt;
-                let changed = false;
 
                 if (heldKeys.has('ArrowLeft') || heldKeys.has('KeyA')) {
                     state.targetRotDeg = wrapAngle180(state.targetRotDeg - rotSpeed);
-                    changed = true;
                 }
                 if (heldKeys.has('ArrowRight') || heldKeys.has('KeyD')) {
                     state.targetRotDeg = wrapAngle180(state.targetRotDeg + rotSpeed);
-                    changed = true;
                 }
                 if (heldKeys.has('ArrowUp') || heldKeys.has('KeyW')) {
                     state.targetHeight = clamp(state.targetHeight + moveSpeed, 0, 1);
-                    changed = true;
                 }
                 if (heldKeys.has('ArrowDown') || heldKeys.has('KeyS')) {
                     state.targetHeight = clamp(state.targetHeight - moveSpeed, 0, 1);
-                    changed = true;
                 }
                 if (heldKeys.has('KeyE')) {
                     state.targetReach = clamp(state.targetReach + moveSpeed, 0, 1);
-                    changed = true;
                 }
                 if (heldKeys.has('KeyQ')) {
                     state.targetReach = clamp(state.targetReach - moveSpeed, 0, 1);
-                    changed = true;
-                }
-                if (changed) {
-                    syncSlidersFromTarget();
                 }
             }
 
             function renderSimulation(dt) {
-                if (!state.handsLocked) {
+                if (state.botActive && !state.handsLocked) {
                     applyKeyboardInputs(dt);
 
                     const smooth = 1 - Math.exp(-12 * dt);
@@ -1326,23 +1171,7 @@
 
                 const degRounded = Math.round(state.rotDeg);
                 const deg360 = Math.round(wrapAngle360(state.rotDeg));
-                const hPct = Math.round(state.height * 100);
-                const rPct = Math.round(state.reach * 100);
-                const pPct = Math.round(state.pinch * 100);
-
                 updateTopRightDials(degRounded, deg360, state.height, state.reach, state.pinch);
-
-                telemetryRot.textContent = (degRounded > 0 ? '+' : '') + degRounded + '° / ' + deg360 + '°';
-                barRot.style.width = ((deg360 / 360) * 100) + '%';
-
-                telemetryHeight.textContent = hPct + '%';
-                barHeight.style.width = hPct + '%';
-
-                telemetryReach.textContent = rPct + '%';
-                barReach.style.width = rPct + '%';
-
-                telemetryPinch.textContent = pPct > 55 ? 'PINCHED (' + pPct + '%)' : 'OPEN (' + pPct + '%)';
-                barPinch.style.width = pPct + '%';
             }
 
             let lastTime = performance.now();
@@ -1395,35 +1224,12 @@
                 noticeBanner.classList.add('hidden');
             });
 
-            resetArmBtn.addEventListener('click', resetArm);
-            resetCubeBtn.addEventListener('click', resetCube);
-            togglePinchBtn.addEventListener('click', function () {
-                state.targetPinch = state.targetPinch > 0.5 ? 0 : 1;
-                syncSlidersFromTarget();
-            });
-
-            sliderRot.addEventListener('input', function (e) {
-                state.targetRotDeg = wrapAngle180(parseFloat(e.target.value));
-                syncSlidersFromTarget();
-            });
-            sliderHeight.addEventListener('input', function (e) {
-                state.targetHeight = parseFloat(e.target.value) / 100;
-                syncSlidersFromTarget();
-            });
-            sliderReach.addEventListener('input', function (e) {
-                state.targetReach = parseFloat(e.target.value) / 100;
-                syncSlidersFromTarget();
-            });
-            sliderPinch.addEventListener('input', function (e) {
-                state.targetPinch = parseFloat(e.target.value) / 100;
-                syncSlidersFromTarget();
-            });
-
             window.addEventListener('keydown', function (e) {
                 if (e.code === 'Space') {
                     e.preventDefault();
-                    state.targetPinch = state.targetPinch > 0.5 ? 0 : 1;
-                    syncSlidersFromTarget();
+                    if (state.botActive && !state.handsLocked) {
+                        state.targetPinch = state.targetPinch > 0.5 ? 0 : 1;
+                    }
                     return;
                 }
                 if (e.code === 'KeyR') {
@@ -1440,10 +1246,9 @@
             // Boot immediately so the 3D arm, drafting grid, and cube are visible right away
             initThreeScene();
             resizeCanvases();
-            syncSlidersFromTarget();
             loopHandle = requestAnimationFrame(animationTick);
         })();
     </script>
 </body>
 </html>
-```[cite: 1]
+```[cite: 1, 2]
