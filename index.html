@@ -105,7 +105,7 @@
                         360° • 2 JOINTS + PINCH
                     </span>
                 </div>
-                <p class="text-[10px] sm:text-[11px] text-stone-600 hidden sm:block">Left Pinch: Reach (1.5x) • Left Y: Height • Right Y: 360° Base • Right Pinch: Grip</p>
+                <p class="text-[10px] sm:text-[11px] text-stone-600 hidden sm:block">Left Pinch: Reach (1.5x) • Left Y: Height • Right Y: 360° Base • Right Pinch: Grip • Both Fists: Lock</p>
             </div>
 
             <div class="draft-panel px-3 py-1.5 rounded-lg flex items-center gap-2">
@@ -401,6 +401,7 @@
                 cameraActive: false,
                 previewVisible: true,
                 useFallback2D: false,
+                handsLocked: false,
 
                 cubeAttached: false,
                 cubeX: 0.75,
@@ -985,6 +986,28 @@
                 return clamp((0.1785 - dist) / 0.0935, 0, 1);
             }
 
+            // Detects if a hand is making a fist (index, middle, ring, pinky tips curled close to wrist/MCP)
+            function isHandFist(landmarks) {
+                const wrist = landmarks[0];
+                const fingers = [
+                    [8, 5],   // index tip vs MCP
+                    [12, 9],  // middle tip vs MCP
+                    [16, 13], // ring tip vs MCP
+                    [20, 17]  // pinky tip vs MCP
+                ];
+                let curledCount = 0;
+                for (let i = 0; i < fingers.length; i++) {
+                    const tip = landmarks[fingers[i][0]];
+                    const mcp = landmarks[fingers[i][1]];
+                    const tipDist = Math.hypot(tip.x - wrist.x, tip.y - wrist.y);
+                    const mcpDist = Math.hypot(mcp.x - wrist.x, mcp.y - wrist.y);
+                    if (tipDist < mcpDist * 1.15) {
+                        curledCount++;
+                    }
+                }
+                return curledCount >= 3;
+            }
+
             // Left hand index & thumb closeness drives forward/backward reach (closer = forward, farther = back)
             function computeLeftHandPinchReach(landmarks) {
                 const pinchCloseness = computePinchStrength(landmarks);
@@ -1047,10 +1070,33 @@
                     else if (!rightHand) rightHand = lm;
                 }
 
+                const leftFist = leftHand ? isHandFist(leftHand) : false;
+                const rightFist = rightHand ? isHandFist(rightHand) : false;
+
+                // Lock arm when both hands are visible and making a fist
+                if (leftHand && rightHand && leftFist && rightFist) {
+                    state.handsLocked = true;
+                } else if (state.handsLocked && leftHand && rightHand && !leftFist && !rightFist) {
+                    // Unlock only when both hands are back in frame and neither is in a fist
+                    state.handsLocked = false;
+                }
+
+                if (leftHand && state.previewVisible) {
+                    drawSkeleton(leftHand, state.handsLocked ? '#dc2626' : '#0f766e', computePinchStrength(leftHand));
+                }
+                if (rightHand && state.previewVisible) {
+                    drawSkeleton(rightHand, state.handsLocked ? '#dc2626' : '#b45309', computePinchStrength(rightHand));
+                }
+
+                // While locked, ignore all hand movements and keep the arm frozen
+                if (state.handsLocked) {
+                    setStatus('LOCKED (BOTH FISTS)', 'error');
+                    return;
+                }
+
                 // Right hand: moving up/down rotates 360° base; pinching ONLY controls jaw grip
                 if (rightHand) {
                     const rPinch = computePinchStrength(rightHand);
-                    if (state.previewVisible) drawSkeleton(rightHand, '#b45309', rPinch);
                     const vertNorm = clamp((0.82 - rightHand[9].y) / 0.62, 0, 1);
                     const sensitiveVert = clamp((vertNorm - 0.5) * 1.5 + 0.5, 0, 1);
                     state.targetRotDeg = wrapAngle180((sensitiveVert - 0.5) * 360);
@@ -1059,8 +1105,6 @@
 
                 // Left hand: moving up/down controls height (1.5x); left index & thumb closeness controls reach (1.5x)
                 if (leftHand) {
-                    const lReachPinch = computePinchStrength(leftHand);
-                    if (state.previewVisible) drawSkeleton(leftHand, '#0f766e', lReachPinch);
                     const rawHeight = clamp((0.82 - leftHand[9].y) / 0.62, 0, 1);
                     state.targetHeight = clamp((rawHeight - 0.5) * 1.5 + 0.5, 0, 1);
                     state.targetReach = computeLeftHandPinchReach(leftHand);
@@ -1215,6 +1259,7 @@
             }
 
             function resetArm() {
+                state.handsLocked = false;
                 state.targetRotDeg = 0;
                 state.targetHeight = 0.5;
                 state.targetReach = 0.5;
@@ -1267,13 +1312,15 @@
             }
 
             function renderSimulation(dt) {
-                applyKeyboardInputs(dt);
+                if (!state.handsLocked) {
+                    applyKeyboardInputs(dt);
 
-                const smooth = 1 - Math.exp(-12 * dt);
-                state.rotDeg = lerpAngleShortest(state.rotDeg, state.targetRotDeg, smooth);
-                state.height = lerp(state.height, state.targetHeight, smooth);
-                state.reach = lerp(state.reach, state.targetReach, smooth);
-                state.pinch = lerp(state.pinch, state.targetPinch, 1 - Math.exp(-16 * dt));
+                    const smooth = 1 - Math.exp(-12 * dt);
+                    state.rotDeg = lerpAngleShortest(state.rotDeg, state.targetRotDeg, smooth);
+                    state.height = lerp(state.height, state.targetHeight, smooth);
+                    state.reach = lerp(state.reach, state.targetReach, smooth);
+                    state.pinch = lerp(state.pinch, state.targetPinch, 1 - Math.exp(-16 * dt));
+                }
 
                 updateArmAndPayload(dt);
 
