@@ -220,94 +220,6 @@
             const DIAL_CIRCUMFERENCE = 2 * Math.PI * 18; // ~113.097
             const FIVE_PINCH_WINDOW_MS = 2200;
 
-            function createInitialPickups() {
-                return [
-                    {
-                        id: 'cube',
-                        name: 'CUBE',
-                        shape: 'box',
-                        halfExtent: CUBE_SIZE * 0.5,
-                        colorHex: 0xb45309,
-                        cssColor: '#b45309',
-                        activeCss: '#0f766e',
-                        attached: false,
-                        x: 0.75,
-                        y: CUBE_SIZE * 0.5,
-                        z: 1.35,
-                        homeX: 0.75,
-                        homeZ: 1.35,
-                        mesh: null
-                    },
-                    {
-                        id: 'cylinder',
-                        name: 'CYLINDER',
-                        shape: 'cylinder',
-                        halfExtent: 0.34,
-                        colorHex: 0x0f766e,
-                        cssColor: '#0f766e',
-                        activeCss: '#0f766e',
-                        attached: false,
-                        x: -1.45,
-                        y: 0.36,
-                        z: 1.15,
-                        homeX: -1.45,
-                        homeZ: 1.15,
-                        mesh: null
-                    },
-                    {
-                        id: 'sphere',
-                        name: 'SPHERE',
-                        shape: 'sphere',
-                        halfExtent: 0.32,
-                        colorHex: 0x1d4ed8,
-                        cssColor: '#1d4ed8',
-                        activeCss: '#0f766e',
-                        attached: false,
-                        x: 1.65,
-                        y: 0.32,
-                        z: -0.95,
-                        homeX: 1.65,
-                        homeZ: -0.95,
-                        mesh: null
-                    },
-                    {
-                        id: 'diamond',
-                        name: 'DIAMOND',
-                        shape: 'diamond',
-                        halfExtent: 0.36,
-                        colorHex: 0x7c2d12,
-                        cssColor: '#7c2d12',
-                        activeCss: '#0f766e',
-                        attached: false,
-                        x: -1.25,
-                        y: 0.36,
-                        z: -1.4,
-                        homeX: -1.25,
-                        homeZ: -1.4,
-                        mesh: null
-                    }
-                ];
-            }
-
-            // Static world props around the drafting floor
-            const WORLD_PROPS = [
-                // Drop tray / sorting bin on the floor
-                { type: 'tray', x: 2.35, y: 0, z: 1.45, w: 1.1, h: 0.14, d: 1.1, colorHex: 0xd6d3cd, borderHex: 0x1c1917, css: '#a8a29e' },
-                // Storage crates
-                { type: 'box', x: -3.2, y: 0.35, z: 2.3, w: 0.7, h: 0.7, d: 0.7, colorHex: 0x57534e, css: '#57534e' },
-                { type: 'box', x: -2.45, y: 0.24, z: 2.75, w: 0.48, h: 0.48, d: 0.48, colorHex: 0x78716c, css: '#78716c' },
-                { type: 'box', x: 3.15, y: 0.35, z: -2.2, w: 0.7, h: 0.7, d: 0.7, colorHex: 0x57534e, css: '#57534e' },
-                // Calibration pillars / cones
-                { type: 'cone', x: 0.0, y: 0.42, z: 2.85, rTop: 0.05, rBot: 0.24, h: 0.84, colorHex: 0xb45309, css: '#b45309' },
-                { type: 'pillar', x: -2.9, y: 0.55, z: -2.5, r: 0.22, h: 1.1, colorHex: 0x44403c, css: '#44403c' },
-                { type: 'pillar', x: 2.85, y: 0.45, z: 2.9, r: 0.2, h: 0.9, colorHex: 0x44403c, css: '#44403c' },
-                // Perimeter drafting corner posts
-                { type: 'post', x: -4.4, y: 0.35, z: -4.4, r: 0.1, h: 0.7, colorHex: 0x292524, css: '#292524' },
-                { type: 'post', x: 4.4, y: 0.35, z: -4.4, r: 0.1, h: 0.7, colorHex: 0x292524, css: '#292524' },
-                { type: 'post', x: -4.4, y: 0.35, z: 4.4, r: 0.1, h: 0.7, colorHex: 0x292524, css: '#292524' },
-                { type: 'post', x: 4.4, y: 0.35, z: 4.4, r: 0.1, h: 0.7, colorHex: 0x292524, css: '#292524' }
-            ];
-
             // --- Simulation State ---
             // rotDeg is continuous in [-180, 180] for full 360-degree rotation
             const state = {
@@ -333,8 +245,10 @@
                 leftPinchTimestamps: [],
                 rightPinchTimestamps: [],
 
-                pickups: createInitialPickups(),
-                activePickupId: null
+                cubeAttached: false,
+                cubeX: 0.75,
+                cubeY: CUBE_SIZE * 0.5,
+                cubeZ: 1.35
             };
 
             let mediaStream = null;
@@ -354,6 +268,7 @@
             let wristMount = null;
             let leftJawPivot = null;
             let rightJawPivot = null;
+            let payloadMesh = null;
 
             // --- Fallback 3D-Projected Canvas Camera State ---
             let fbYaw = 0.72;
@@ -504,105 +419,6 @@
                 };
             }
 
-            function buildPickupMesh(item) {
-                let geom;
-                if (item.shape === 'cylinder') {
-                    geom = new THREE.CylinderGeometry(0.32, 0.34, 0.72, 24);
-                } else if (item.shape === 'sphere') {
-                    geom = new THREE.SphereGeometry(0.32, 24, 18);
-                } else if (item.shape === 'diamond') {
-                    geom = new THREE.OctahedronGeometry(0.38, 0);
-                } else {
-                    geom = new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE);
-                }
-                const mat = new THREE.MeshStandardMaterial({
-                    color: item.colorHex,
-                    roughness: 0.5,
-                    metalness: 0.25
-                });
-                const mesh = new THREE.Mesh(geom, mat);
-                mesh.position.set(item.x, item.y, item.z);
-                mesh.castShadow = true;
-                mesh.receiveShadow = true;
-                return mesh;
-            }
-
-            function addWorldPropsThree(inkSteelMat, brassAccentMat, draftPlateMat) {
-                // Concentric range ring on floor
-                const rangeRing = new THREE.Mesh(
-                    new THREE.RingGeometry(2.65, 2.71, 48),
-                    new THREE.MeshBasicMaterial({ color: 0xb45309, side: THREE.DoubleSide })
-                );
-                rangeRing.rotation.x = -Math.PI / 2;
-                rangeRing.position.y = 0.01;
-                scene.add(rangeRing);
-
-                // Overhead drafting gantry arch
-                const archMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.65, metalness: 0.3 });
-                const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.4, 0.18), archMat);
-                leftPost.position.set(-3.8, 1.7, -3.4);
-                leftPost.castShadow = true;
-                scene.add(leftPost);
-
-                const rightPost = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.4, 0.18), archMat);
-                rightPost.position.set(3.8, 1.7, -3.4);
-                rightPost.castShadow = true;
-                scene.add(rightPost);
-
-                const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(7.78, 0.2, 0.22), draftPlateMat);
-                crossBeam.position.set(0, 3.45, -3.4);
-                crossBeam.castShadow = true;
-                scene.add(crossBeam);
-
-                const beamTrim = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.05, 0.24), brassAccentMat);
-                beamTrim.position.set(0, 3.34, -3.4);
-                scene.add(beamTrim);
-
-                WORLD_PROPS.forEach(function (prop) {
-                    if (prop.type === 'tray') {
-                        const base = new THREE.Mesh(
-                            new THREE.BoxGeometry(prop.w, prop.h, prop.d),
-                            new THREE.MeshStandardMaterial({ color: prop.colorHex, roughness: 0.75, metalness: 0.15 })
-                        );
-                        base.position.set(prop.x, prop.h * 0.5, prop.z);
-                        base.receiveShadow = true;
-                        scene.add(base);
-
-                        const rim = new THREE.Mesh(
-                            new THREE.BoxGeometry(prop.w + 0.06, 0.05, prop.d + 0.06),
-                            brassAccentMat
-                        );
-                        rim.position.set(prop.x, prop.h + 0.025, prop.z);
-                        scene.add(rim);
-                    } else if (prop.type === 'box') {
-                        const m = new THREE.Mesh(
-                            new THREE.BoxGeometry(prop.w, prop.h, prop.d),
-                            new THREE.MeshStandardMaterial({ color: prop.colorHex, roughness: 0.65, metalness: 0.25 })
-                        );
-                        m.position.set(prop.x, prop.y, prop.z);
-                        m.castShadow = true;
-                        m.receiveShadow = true;
-                        scene.add(m);
-                    } else if (prop.type === 'cone') {
-                        const m = new THREE.Mesh(
-                            new THREE.CylinderGeometry(prop.rTop, prop.rBot, prop.h, 24),
-                            new THREE.MeshStandardMaterial({ color: prop.colorHex, roughness: 0.5, metalness: 0.3 })
-                        );
-                        m.position.set(prop.x, prop.y, prop.z);
-                        m.castShadow = true;
-                        scene.add(m);
-                    } else if (prop.type === 'pillar' || prop.type === 'post') {
-                        const m = new THREE.Mesh(
-                            new THREE.CylinderGeometry(prop.r, prop.r, prop.h, 20),
-                            new THREE.MeshStandardMaterial({ color: prop.colorHex, roughness: 0.6, metalness: 0.4 })
-                        );
-                        m.position.set(prop.x, prop.y, prop.z);
-                        m.castShadow = true;
-                        scene.add(m);
-                    }
-                });
-            }
-
             // --- Primary Three.js Initialization (Technical Drafting Palette, No Neon Glow) ---
             function initThreeScene() {
                 try {
@@ -617,7 +433,7 @@
                     scene.background = new THREE.Color(0xf4f1ea);
 
                     threeCamera = new THREE.PerspectiveCamera(45, w / h, 0.1, 100);
-                    threeCamera.position.set(5.4, 4.3, 6.2);
+                    threeCamera.position.set(4.8, 3.8, 5.4);
 
                     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
                     renderer.setSize(w, h);
@@ -634,7 +450,7 @@
                         orbitControls.enableDamping = true;
                         orbitControls.dampingFactor = 0.07;
                         orbitControls.minDistance = 2.5;
-                        orbitControls.maxDistance = 16;
+                        orbitControls.maxDistance = 15;
                         orbitControls.maxPolarAngle = Math.PI * 0.49;
                         orbitControls.update();
                     } else {
@@ -674,8 +490,6 @@
                     const brassAccentMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.42, metalness: 0.55 });
                     const jointCapMat = new THREE.MeshStandardMaterial({ color: 0x44403c, roughness: 0.45, metalness: 0.5 });
                     const jawMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.45, metalness: 0.4 });
-
-                    addWorldPropsThree(inkSteelMat, brassAccentMat, draftPlateMat);
 
                     const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.12, 0.32, 32), inkSteelMat);
                     pedestal.position.y = 0.16;
@@ -768,11 +582,15 @@
                     rightJawFinger.castShadow = true;
                     rightJawPivot.add(rightJawFinger);
 
-                    // Grippable Shapes
-                    state.pickups.forEach(function (item) {
-                        item.mesh = buildPickupMesh(item);
-                        scene.add(item.mesh);
-                    });
+                    // Grippable Cube
+                    payloadMesh = new THREE.Mesh(
+                        new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE),
+                        new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.55, metalness: 0.2 })
+                    );
+                    payloadMesh.position.set(state.cubeX, state.cubeY, state.cubeZ);
+                    payloadMesh.castShadow = true;
+                    payloadMesh.receiveShadow = true;
+                    scene.add(payloadMesh);
 
                     state.useFallback2D = false;
                     threeStage.classList.remove('hidden');
@@ -803,7 +621,7 @@
                 });
                 targetEl.addEventListener('wheel', function (e) {
                     e.preventDefault();
-                    fbDist = clamp(fbDist + e.deltaY * 0.005, 4.2, 15);
+                    fbDist = clamp(fbDist + e.deltaY * 0.005, 4.2, 14);
                 }, { passive: false });
             }
 
@@ -855,38 +673,6 @@
                 ctx.restore();
             }
 
-            function drawBox3D(ctx, cx, cy, cz, sx, sy, sz, w, h, color, lineWidth) {
-                const hx = sx * 0.5;
-                const hy = sy * 0.5;
-                const hz = sz * 0.5;
-                const corners = [
-                    { x: cx - hx, y: cy - hy, z: cz - hz },
-                    { x: cx + hx, y: cy - hy, z: cz - hz },
-                    { x: cx + hx, y: cy + hy, z: cz - hz },
-                    { x: cx - hx, y: cy + hy, z: cz - hz },
-                    { x: cx - hx, y: cy - hy, z: cz + hz },
-                    { x: cx + hx, y: cy - hy, z: cz + hz },
-                    { x: cx + hx, y: cy + hy, z: cz + hz },
-                    { x: cx - hx, y: cy + hy, z: cz + hz }
-                ].map(function (c) { return project3D(c, w, h); });
-
-                const edges = [
-                    [0, 1], [1, 2], [2, 3], [3, 0],
-                    [4, 5], [5, 6], [6, 7], [7, 4],
-                    [0, 4], [1, 5], [2, 6], [3, 7]
-                ];
-                ctx.save();
-                ctx.strokeStyle = color;
-                ctx.lineWidth = lineWidth;
-                edges.forEach(function (e) {
-                    ctx.beginPath();
-                    ctx.moveTo(corners[e[0]].x, corners[e[0]].y);
-                    ctx.lineTo(corners[e[1]].x, corners[e[1]].y);
-                    ctx.stroke();
-                });
-                ctx.restore();
-            }
-
             function renderFallback3DScene(kin) {
                 const w = fallbackCanvas.width;
                 const h = fallbackCanvas.height;
@@ -918,15 +704,6 @@
                 }
                 fallbackCtx.restore();
 
-                // World props in fallback
-                WORLD_PROPS.forEach(function (prop) {
-                    if (prop.type === 'tray' || prop.type === 'box') {
-                        drawBox3D(fallbackCtx, prop.x, prop.y, prop.z, prop.w, prop.h, prop.d, w, h, prop.css, 1.5);
-                    } else {
-                        drawThickLine3D(fallbackCtx, { x: prop.x, y: 0, z: prop.z }, { x: prop.x, y: prop.h, z: prop.z }, w, h, prop.css, 6);
-                    }
-                });
-
                 // Pedestal & Turret Base
                 drawThickLine3D(fallbackCtx, { x: 0, y: 0, z: 0 }, { x: 0, y: 0.32, z: 0 }, w, h, '#292524', 28);
                 drawThickLine3D(fallbackCtx, { x: 0, y: 0.32, z: 0 }, kin.shoulderWorld, w, h, '#44403c', 18);
@@ -948,80 +725,69 @@
                     fallbackCtx.fill();
                 });
 
-                // Grippable Shapes projection
-                state.pickups.forEach(function (item) {
-                    const strokeCol = item.attached ? item.activeCss : item.cssColor;
-                    if (item.shape === 'sphere') {
-                        const proj = project3D({ x: item.x, y: item.y, z: item.z }, w, h);
-                        fallbackCtx.save();
-                        fallbackCtx.strokeStyle = strokeCol;
-                        fallbackCtx.lineWidth = 2.5;
-                        fallbackCtx.beginPath();
-                        fallbackCtx.arc(proj.x, proj.y, item.halfExtent * proj.scale, 0, Math.PI * 2);
-                        fallbackCtx.stroke();
-                        fallbackCtx.restore();
-                    } else {
-                        const sz = item.halfExtent * 2;
-                        drawBox3D(fallbackCtx, item.x, item.y, item.z, sz, sz, sz, w, h, strokeCol, 2.5);
-                    }
+                // 3D Cube projection
+                const hs = CUBE_SIZE * 0.5;
+                const cx = state.cubeX;
+                const cy = state.cubeY;
+                const cz = state.cubeZ;
+                const corners = [
+                    { x: cx - hs, y: cy - hs, z: cz - hs },
+                    { x: cx + hs, y: cy - hs, z: cz - hs },
+                    { x: cx + hs, y: cy + hs, z: cz - hs },
+                    { x: cx - hs, y: cy + hs, z: cz - hs },
+                    { x: cx - hs, y: cy - hs, z: cz + hs },
+                    { x: cx + hs, y: cy - hs, z: cz + hs },
+                    { x: cx + hs, y: cy + hs, z: cz + hs },
+                    { x: cx - hs, y: cy + hs, z: cz + hs }
+                ].map(function (c) { return project3D(c, w, h); });
+
+                const edges = [
+                    [0, 1], [1, 2], [2, 3], [3, 0],
+                    [4, 5], [5, 6], [6, 7], [7, 4],
+                    [0, 4], [1, 5], [2, 6], [3, 7]
+                ];
+                fallbackCtx.save();
+                fallbackCtx.strokeStyle = state.cubeAttached ? '#0f766e' : '#b45309';
+                fallbackCtx.lineWidth = 2.5;
+                edges.forEach(function (e) {
+                    fallbackCtx.beginPath();
+                    fallbackCtx.moveTo(corners[e[0]].x, corners[e[0]].y);
+                    fallbackCtx.lineTo(corners[e[1]].x, corners[e[1]].y);
+                    fallbackCtx.stroke();
                 });
+                fallbackCtx.restore();
             }
 
-            // Strict y >= halfExtent floor clamping on all grippable shapes, joints, and jaw tips
+            // Strict y >= 0 floor clamping on all joints, jaw tips, and payload cube
             function updateArmAndPayload(dt) {
                 const kin = computeArmKinematics(state.rotDeg, state.height, state.reach, state.pinch);
 
-                let attachedItem = null;
-                let nearestItem = null;
-                let nearestDist = Infinity;
+                const distToCube = Math.hypot(
+                    kin.tipWorld.x - state.cubeX,
+                    kin.tipWorld.y - state.cubeY,
+                    kin.tipWorld.z - state.cubeZ
+                );
 
-                for (let i = 0; i < state.pickups.length; i++) {
-                    const item = state.pickups[i];
-                    const dist = Math.hypot(
-                        kin.tipWorld.x - item.x,
-                        kin.tipWorld.y - item.y,
-                        kin.tipWorld.z - item.z
-                    );
-                    if (dist < nearestDist) {
-                        nearestDist = dist;
-                        nearestItem = item;
-                    }
-                    if (item.attached) {
-                        attachedItem = item;
-                    }
+                if (state.pinch > 0.65 && !state.cubeAttached && distToCube < 0.72) {
+                    state.cubeAttached = true;
+                } else if (state.pinch < 0.35 && state.cubeAttached) {
+                    state.cubeAttached = false;
                 }
 
-                if (state.pinch > 0.65 && !attachedItem && nearestItem && nearestDist < 0.78) {
-                    nearestItem.attached = true;
-                    state.activePickupId = nearestItem.id;
-                    attachedItem = nearestItem;
-                } else if (state.pinch < 0.35 && attachedItem) {
-                    attachedItem.attached = false;
-                    state.activePickupId = null;
-                    attachedItem = null;
-                }
-
-                for (let i = 0; i < state.pickups.length; i++) {
-                    const item = state.pickups[i];
-                    const minFloorY = item.halfExtent;
-                    if (item.attached) {
-                        item.x = kin.tipWorld.x;
-                        item.y = Math.max(minFloorY, kin.tipWorld.y);
-                        item.z = kin.tipWorld.z;
-                    } else if (item.y > minFloorY) {
-                        item.y = Math.max(minFloorY, item.y - 4.5 * dt);
-                    }
-                }
-
-                if (attachedItem) {
+                if (state.cubeAttached) {
+                    state.cubeX = kin.tipWorld.x;
+                    state.cubeY = Math.max(CUBE_SIZE * 0.5, kin.tipWorld.y);
+                    state.cubeZ = kin.tipWorld.z;
                     payloadDot.className = 'w-2 h-2 rounded-full bg-teal-700';
-                    payloadLabel.textContent = attachedItem.name + ': GRIPPED';
-                } else if (nearestItem && nearestDist < 0.78 && state.pinch <= 0.65) {
-                    payloadDot.className = 'w-2 h-2 rounded-full bg-amber-700';
-                    payloadLabel.textContent = nearestItem.name + ': PINCH TO GRIP';
+                    payloadLabel.textContent = 'CUBE: GRIPPED';
                 } else {
+                    if (state.cubeY > CUBE_SIZE * 0.5) {
+                        state.cubeY = Math.max(CUBE_SIZE * 0.5, state.cubeY - 4.5 * dt);
+                    }
                     payloadDot.className = 'w-2 h-2 rounded-full bg-amber-700';
-                    payloadLabel.textContent = 'WORLD: READY';
+                    payloadLabel.textContent = distToCube < 0.72 && state.pinch <= 0.65
+                        ? 'CUBE: PINCH TO GRIP'
+                        : 'CUBE: ON FLOOR';
                 }
 
                 if (!state.useFallback2D && scene && turretGroup && shoulderJoint && elbowJoint) {
@@ -1033,12 +799,9 @@
                     leftJawPivot.rotation.y = -jawAngle;
                     rightJawPivot.rotation.y = jawAngle;
 
-                    for (let i = 0; i < state.pickups.length; i++) {
-                        const item = state.pickups[i];
-                        if (item.mesh) {
-                            item.mesh.position.set(item.x, Math.max(item.halfExtent, item.y), item.z);
-                            item.mesh.material.color.setHex(item.attached ? 0x0f766e : item.colorHex);
-                        }
+                    if (payloadMesh) {
+                        payloadMesh.position.set(state.cubeX, Math.max(CUBE_SIZE * 0.5, state.cubeY), state.cubeZ);
+                        payloadMesh.material.color.setHex(state.cubeAttached ? 0x0f766e : 0xb45309);
                     }
                     if (orbitControls) {
                         orbitControls.update();
@@ -1373,20 +1136,12 @@
                 state.targetHeight = 0.5;
                 state.targetReach = 0.5;
                 state.targetPinch = 0;
-                state.activePickupId = null;
-
-                const fresh = createInitialPickups();
-                for (let i = 0; i < state.pickups.length; i++) {
-                    const cur = state.pickups[i];
-                    const next = fresh[i];
-                    cur.attached = false;
-                    cur.x = next.homeX;
-                    cur.y = cur.halfExtent;
-                    cur.z = next.homeZ;
-                }
-
+                state.cubeAttached = false;
+                state.cubeX = 0.75;
+                state.cubeY = CUBE_SIZE * 0.5;
+                state.cubeZ = 1.35;
                 if (orbitControls) {
-                    threeCamera.position.set(5.4, 4.3, 6.2);
+                    threeCamera.position.set(4.8, 3.8, 5.4);
                     orbitControls.target.set(0, 1.35, 0.2);
                     orbitControls.update();
                 } else {
@@ -1507,7 +1262,7 @@
             });
             window.addEventListener('resize', resizeCanvases);
 
-            // Boot immediately so the 3D arm, drafting grid, and shapes are visible right away
+            // Boot immediately so the 3D arm, drafting grid, and cube are visible right away
             initThreeScene();
             resizeCanvases();
             loopHandle = requestAnimationFrame(animationTick);
