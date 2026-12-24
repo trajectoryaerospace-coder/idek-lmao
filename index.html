@@ -218,7 +218,7 @@
             const FOREARM_LEN = 1.45;
             const CUBE_SIZE = 0.64;
             const DIAL_CIRCUMFERENCE = 2 * Math.PI * 18; // ~113.097
-            const TRIPLE_PINCH_WINDOW_MS = 1300;
+            const FIVE_PINCH_WINDOW_MS = 2200;
 
             // --- Simulation State ---
             // rotDeg is continuous in [-180, 180] for full 360-degree rotation
@@ -240,7 +240,9 @@
 
                 botActive: true,
                 hadBothHandsInFrame: false,
+                leftPinchWasActive: false,
                 rightPinchWasActive: false,
+                leftPinchTimestamps: [],
                 rightPinchTimestamps: [],
 
                 cubeAttached: false,
@@ -846,23 +848,28 @@
                 return clamp((pinchCloseness - 0.5) * 1.5 + 0.5, 0, 1);
             }
 
-            function recordRightFastPinch(isPinchedNow, nowMs) {
-                if (isPinchedNow && !state.rightPinchWasActive) {
-                    state.rightPinchTimestamps = state.rightPinchTimestamps.filter(function (t) {
-                        return nowMs - t <= TRIPLE_PINCH_WINDOW_MS;
+            function recordHandPinch(side, isPinchedNow, nowMs) {
+                const wasActiveKey = side === 'left' ? 'leftPinchWasActive' : 'rightPinchWasActive';
+                const stampsKey = side === 'left' ? 'leftPinchTimestamps' : 'rightPinchTimestamps';
+
+                if (isPinchedNow && !state[wasActiveKey]) {
+                    state[stampsKey] = state[stampsKey].filter(function (t) {
+                        return nowMs - t <= FIVE_PINCH_WINDOW_MS;
                     });
-                    state.rightPinchTimestamps.push(nowMs);
-                    if (state.rightPinchTimestamps.length >= 3) {
-                        state.rightPinchTimestamps = [];
-                        state.botActive = true;
-                        // Snap targets to current arm pose so it doesn't jump away on reactivation
-                        state.targetRotDeg = state.rotDeg;
-                        state.targetHeight = state.height;
-                        state.targetReach = state.reach;
-                        state.targetPinch = state.pinch;
-                    }
+                    state[stampsKey].push(nowMs);
                 }
-                state.rightPinchWasActive = isPinchedNow;
+                state[wasActiveKey] = isPinchedNow;
+
+                if (state.leftPinchTimestamps.length >= 5 && state.rightPinchTimestamps.length >= 5) {
+                    state.leftPinchTimestamps = [];
+                    state.rightPinchTimestamps = [];
+                    state.botActive = true;
+                    // Snap targets to current arm pose so it doesn't jump away on reactivation
+                    state.targetRotDeg = state.rotDeg;
+                    state.targetHeight = state.height;
+                    state.targetReach = state.reach;
+                    state.targetPinch = state.pinch;
+                }
             }
 
             function drawSkeleton(landmarks, color, pinchVal) {
@@ -928,16 +935,24 @@
                     // Both hands were in frame and just went out of frame -> deactivate bot
                     state.botActive = false;
                     state.hadBothHandsInFrame = false;
+                    state.leftPinchTimestamps = [];
                     state.rightPinchTimestamps = [];
                 }
 
                 const nowMs = performance.now();
+                const lPinch = leftHand ? computePinchStrength(leftHand) : 0;
                 const rPinch = rightHand ? computePinchStrength(rightHand) : 0;
+                const lPinchedNow = Boolean(leftHand && lPinch > 0.65);
                 const rPinchedNow = Boolean(rightHand && rPinch > 0.65);
 
-                if (!state.botActive && rightHand) {
-                    recordRightFastPinch(rPinchedNow, nowMs);
+                if (!state.botActive) {
+                    if (leftHand) recordHandPinch('left', lPinchedNow, nowMs);
+                    else state.leftPinchWasActive = false;
+
+                    if (rightHand) recordHandPinch('right', rPinchedNow, nowMs);
+                    else state.rightPinchWasActive = false;
                 } else {
+                    state.leftPinchWasActive = lPinchedNow;
                     state.rightPinchWasActive = rPinchedNow;
                 }
 
@@ -952,7 +967,7 @@
                 }
 
                 if (leftHand && state.previewVisible) {
-                    drawSkeleton(leftHand, (!state.botActive || state.handsLocked) ? '#dc2626' : '#0f766e', computePinchStrength(leftHand));
+                    drawSkeleton(leftHand, (!state.botActive || state.handsLocked) ? '#dc2626' : '#0f766e', lPinch);
                 }
                 if (rightHand && state.previewVisible) {
                     drawSkeleton(rightHand, (!state.botActive || state.handsLocked) ? '#dc2626' : '#b45309', rPinch);
@@ -1028,7 +1043,9 @@
                     state.cameraActive = true;
                     state.botActive = true;
                     state.hadBothHandsInFrame = false;
+                    state.leftPinchTimestamps = [];
                     state.rightPinchTimestamps = [];
+                    state.leftPinchWasActive = false;
                     state.rightPinchWasActive = false;
 
                     toggleCameraBtn.textContent = 'Stop Camera';
@@ -1062,7 +1079,9 @@
                 state.cameraActive = false;
                 state.botActive = true;
                 state.hadBothHandsInFrame = false;
+                state.leftPinchTimestamps = [];
                 state.rightPinchTimestamps = [];
+                state.leftPinchWasActive = false;
                 state.rightPinchWasActive = false;
                 if (mediaStream) {
                     mediaStream.getTracks().forEach(function (t) { t.stop(); });
@@ -1251,4 +1270,3 @@
     </script>
 </body>
 </html>
-```[cite: 1, 2]
